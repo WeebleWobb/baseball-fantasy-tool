@@ -1,48 +1,28 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { APP_NAME, LEGAL_CONTACT_EMAIL } from "@/lib/constants";
+import { APP_NAME } from "@/lib/constants";
 
 interface LegalPageProps {
-  title: string;
-  lastUpdated: string;
-  children: ReactNode;
+  html: string;
 }
 
-export function LegalPage({ title, lastUpdated, children }: LegalPageProps) {
+export function LegalPage({ html }: LegalPageProps) {
   return (
     <main className="mx-auto max-w-3xl px-6 py-12">
       <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">
         &larr; Back to {APP_NAME}
       </Link>
-      <h1 className="mt-6 text-3xl font-semibold">{title}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Last updated {lastUpdated}</p>
-      <div className="mt-8 space-y-8 text-sm leading-6">{children}</div>
+      {/* html comes from the repo's own /legal Markdown, rendered at build time */}
+      <article
+        className={[
+          "mt-6 text-sm leading-6",
+          "[&_h1]:text-3xl [&_h1]:font-semibold",
+          "[&_h1+p]:mt-2 [&_h1+p]:text-muted-foreground",
+          "[&_h2]:mt-8 [&_h2]:text-xl [&_h2]:font-semibold",
+          "[&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-6",
+          "[&_a]:underline [&_a]:underline-offset-4 [&_strong]:font-semibold",
+        ].join(" ")}
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
     </main>
-  );
-}
-
-interface LegalSectionProps {
-  title: string;
-  children: ReactNode;
-}
-
-export function LegalSection({ title, children }: LegalSectionProps) {
-  return (
-    <section className="space-y-3">
-      <h2 className="text-xl font-semibold">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-export function LegalList({ children }: { children: ReactNode }) {
-  return <ul className="list-disc space-y-2 pl-6">{children}</ul>;
-}
-
-export function ContactEmail() {
-  return (
-    <a href={`mailto:${LEGAL_CONTACT_EMAIL}`} className="underline underline-offset-4">
-      {LEGAL_CONTACT_EMAIL}
-    </a>
   );
 }

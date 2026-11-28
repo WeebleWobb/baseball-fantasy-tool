@@ -12,6 +12,8 @@ const customJestConfig = {
   moduleNameMapper: {
     // Handle module aliases (this will be automatically configured for you based on your tsconfig.json paths)
     '^@/(.*)$': '<rootDir>/src/$1',
+    // marked only exports ESM, which Jest can't load; its UMD build is CommonJS
+    '^marked$': '<rootDir>/node_modules/marked/lib/marked.umd.js',
   },
   transformIgnorePatterns: [
     'node_modules/(?!(jose|openid-client|oauth|@panva/hkdf|preact-render-to-string|preact|next-auth)/)',
