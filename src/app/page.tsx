@@ -52,7 +52,6 @@ export default function Home() {
           columns={playersData.columns}
           data={playersData.filteredPlayers}
           isLoading={playersData.isLoading}
-          totalMatchingPlayers={playersData.totalMatchingPlayers}
           hasMore={playersData.hasMore}
           onLoadMore={playersData.loadMorePlayers}
           activeFilter={playersData.activeFilter}

@@ -22,7 +22,6 @@ import {
 import { Input } from "@/components/ui/input"
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll"
 import { FilterButtons } from "@/components/players-table/filter-buttons"
-import LoadingIndicator from "@/components/players-table/loading-indicator"
 import type { PlayerFilterType } from "@/types/hooks"
 import { cn } from "@/lib/utils"
 
@@ -31,7 +30,6 @@ interface DataTableProps<TData, TValue> {
   data: TData[]
   isLoading?: boolean
   initialLoadCount?: number
-  totalMatchingPlayers?: number
   hasMore?: boolean
   onLoadMore?: () => void
   activeFilter?: PlayerFilterType
@@ -45,7 +43,6 @@ export function DataTable<TData, TValue>({
   data,
   isLoading,
   initialLoadCount = 25,
-  totalMatchingPlayers = 0,
   hasMore = false,
   onLoadMore,
   activeFilter = 'ALL_BATTERS',
@@ -55,7 +52,7 @@ export function DataTable<TData, TValue>({
 }: DataTableProps<TData, TValue>) {
   const [sorting, setSorting] = React.useState<SortingState>([])
 
-  const { isNearBottom } = useInfiniteScroll({
+  useInfiniteScroll({
     hasMore,
     onLoadMore: onLoadMore || (() => {}),
     dataLength: data.length,
@@ -166,16 +163,6 @@ export function DataTable<TData, TValue>({
         </TableBody>
       </Table>
       </div>
-
-      {/* Infinite Scroll Status and Loading - only show when not in initial loading */}
-      {!isLoading && (
-        <LoadingIndicator
-          hasMore={hasMore}
-          isNearBottom={isNearBottom}
-          currentCount={data.length}
-          totalCount={totalMatchingPlayers}
-        />
-      )}
     </>
   )
 } 
