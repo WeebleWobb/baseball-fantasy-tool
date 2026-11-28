@@ -278,21 +278,32 @@ export function ImportSheet({
             <div
               onDrop={handleDrop}
               onDragOver={handleDragOver}
-              onClick={() => fileInputRef.current?.click()}
               className={cn(
-                'border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors',
+                'border-2 border-dashed rounded-lg p-8 text-center transition-colors',
                 'hover:border-primary hover:bg-primary/5'
               )}
             >
               <Upload className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
               <p className="text-sm font-medium">Drag & drop CSV file here</p>
-              <p className="text-xs text-muted-foreground mt-1">or click to browse</p>
+              <p className="text-xs text-muted-foreground mt-1 mb-3">or</p>
+              {/* A real button so keyboard and screen reader users can open the picker;
+                  the file input stays hidden and the zone only handles drag and drop. */}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                Choose CSV File
+              </Button>
               <input
                 ref={fileInputRef}
                 type="file"
                 accept=".csv,.txt"
                 onChange={handleFileInputChange}
                 className="hidden"
+                tabIndex={-1}
+                aria-hidden="true"
               />
             </div>
           )}
