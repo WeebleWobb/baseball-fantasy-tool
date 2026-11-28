@@ -16,6 +16,13 @@ Read-only Yahoo Fantasy MLB research and draft-list tool. Operated by Barba Con 
 - **Feature folders' `index.tsx` is the main component, not a barrel.** Don't add barrel files.
 - **Fixed-height layouts are coupled to `100vh` calcs**: the players table (`data-table.tsx`, scroll area and empty-state cell) and the draft list panels (`panel-card.tsx`). Changing header, padding, or footer height means adjusting them.
 
+## Browser testing
+
+- Local: `https://localhost:3000` (`npm run dev`)
+- PR previews: Vercel, behind Vercel Authentication (needs `VERCEL_AUTOMATION_BYPASS_SECRET`)
+- Production: `baseball-fantasy-app.vercel.app`. Never run browser test plans against it.
+- Anything behind Yahoo sign-in runs locally only: Yahoo OAuth accepts registered redirect URLs, and per-PR preview domains aren't registered. Signed-out pages (`/privacy`, `/terms`, the sign-in screen) can run on previews.
+
 ## Decisions
 
 - Yahoo calls go through `YahooFantasyAPI` and the `/api/yahoo` proxy, never straight to `fantasysports.yahooapis.com` from the client.
@@ -24,15 +31,3 @@ Read-only Yahoo Fantasy MLB research and draft-list tool. Operated by Barba Con 
 - Zod only at external boundaries (Yahoo responses, OAuth tokens, env vars), always `.loose()`. TypeScript interfaces everywhere else.
 - Stat IDs come from `src/lib/constants.ts`, never hardcoded.
 - UI copy: Title Case titles and buttons, sentence case descriptions, uppercase stat abbreviations, "you", no exclamation marks or emoji.
-
-## Commits
-
-- Summary ≤50 characters, imperative, capitalized, no period, no `type(scope):` prefix
-- Blank line, then `-` bullets listing concrete changes
-- One logical change per commit, each passing lint, types, and tests on its own
-- No issue numbers, no AI attribution
-- Branch from fresh `main`
-
-## Pull requests
-
-Sections: **Overview** (what and why), **Key Changes** (bullets, bold key terms), **Before and After** when behavior changes. No emojis, file lists, test or coverage metrics, or "ready for review" closings.
