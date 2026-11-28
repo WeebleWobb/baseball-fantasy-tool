@@ -110,4 +110,9 @@ export const PITCHER_FILTER_BUTTONS = [
 export const FILTER_BUTTONS = [
   ...BATTER_FILTER_BUTTONS,
   ...PITCHER_FILTER_BUTTONS,
-] as const; 
+] as const;
+
+// App identity and legal contact - used by layout metadata and legal pages
+export const APP_NAME = "Fantasy Baseball Tool";
+export const LEGAL_ENTITY = "Barba Con Bigote LLC";
+export const LEGAL_CONTACT_EMAIL = "bolanosjd@gmail.com";
