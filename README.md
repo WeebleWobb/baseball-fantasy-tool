@@ -54,10 +54,6 @@ All planned features use the same read-only access described below.
 
 Full details are in the app's Privacy Policy and Terms of Service, shared along with the preview link.
 
-## Engineering
-
-Built with Next.js, React, TypeScript, and Tailwind CSS. Every pull request runs lint (including accessibility rules), type checks, the test suite, and a production build, and must meet an 85% test coverage gate on changed code.
-
 ## Contact
 
 Barba Con Bigote LLC · [bolanosjd@gmail.com](mailto:bolanosjd@gmail.com)
