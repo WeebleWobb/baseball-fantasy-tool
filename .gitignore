@@ -28,6 +28,9 @@ yarn-error.log*
 .env
 .env*.local
 
+# Personal Claude Code notes (e.g. the unreleased production domain)
+CLAUDE.local.md
+
 # vercel
 .vercel
 

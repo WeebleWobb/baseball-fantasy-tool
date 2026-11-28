@@ -22,7 +22,7 @@ This file holds only what can't be learned from the code: commands, gotchas, and
 
 - Local: `https://localhost:3000` (`npm run dev`)
 - PR previews: Vercel, behind Vercel Authentication (needs `VERCEL_AUTOMATION_BYPASS_SECRET`)
-- Production: `baseball-fantasy-app.vercel.app`. Never run browser test plans against it.
+- Production: the domain is in `CLAUDE.local.md` (gitignored; the app isn't publicly released). Never run browser test plans against it. If `CLAUDE.local.md` is missing, ask for the production domain before running any plan.
 - Anything behind Yahoo sign-in runs locally only: Yahoo OAuth accepts registered redirect URLs, and per-PR preview domains aren't registered. Signed-out pages (`/privacy`, `/terms`, the sign-in screen) can run on previews.
 
 ## Decisions

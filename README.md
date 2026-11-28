@@ -5,7 +5,7 @@
 
 A free, read-only web app for Yahoo Fantasy Baseball players to research MLB players and prepare for their drafts. Users sign in with their Yahoo account, compare player statistics by position and time period, and build a ranked draft list.
 
-**Live:** [baseball-fantasy-app.vercel.app](https://baseball-fantasy-app.vercel.app) · Operated by Barba Con Bigote LLC
+In active development · Preview link available upon request · Operated by Barba Con Bigote LLC
 
 <!-- Screenshots of the Players and Draft List pages go here once player data is available. -->
 
@@ -52,11 +52,7 @@ All planned features use the same read-only access described below.
 - Yahoo user identifiers are never shared with third parties. There are no analytics, trackers, or third-party scripts.
 - The app is hosted on Vercel, which keeps standard request logs.
 
-Full details: [Privacy Policy](https://baseball-fantasy-app.vercel.app/privacy) · [Terms of Service](https://baseball-fantasy-app.vercel.app/terms)
-
-## Engineering
-
-Built with Next.js, React, TypeScript, and Tailwind CSS. Every pull request runs lint (including accessibility rules), type checks, the test suite, and a production build, and must meet an 85% test coverage gate on changed code.
+Full details are in the app's Privacy Policy and Terms of Service, shared along with the preview link.
 
 ## Contact
 
