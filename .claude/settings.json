@@ -1,4 +1,12 @@
 {
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Read(./.env.*.local)",
+      "Read(./*.pem)"
+    ]
+  },
   "hooks": {
     "PostToolUse": [
       {
@@ -6,7 +14,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "npm run lint"
+            "command": "f=$(jq -r '.tool_input.file_path'); case \"$f\" in *.ts|*.tsx|*.js|*.jsx|*.mjs) npx eslint \"$f\" 1>&2 || exit 2 ;; esac"
           }
         ]
       }
@@ -16,7 +24,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "npm test -- --passWithNoTests"
+            "command": "npm test -- --passWithNoTests 1>&2 || exit 2"
           }
         ]
       }
