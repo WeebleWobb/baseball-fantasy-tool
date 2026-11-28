@@ -86,8 +86,8 @@ export function DataTable<TData, TValue>({
     if (!rows?.length) {
       return (
         <TableRow className="hover:bg-transparent">
-          {/* Fills the scroll area below the 40px header and 2px border */}
-          <TableCell colSpan={columns.length} className="h-[calc(100vh-366px)] text-center">
+          {/* Fills the scroll area below the 40px header and 2px border (308 + 42) */}
+          <TableCell colSpan={columns.length} className="h-[calc(100vh-350px)] text-center">
             No results.
           </TableCell>
         </TableRow>
@@ -140,7 +140,7 @@ export function DataTable<TData, TValue>({
       {/* Table - header always visible, body shows skeleton when loading */}
       <div
         data-slot="table-container"
-        className="h-[calc(100vh-324px)] overflow-auto overscroll-none"
+        className="h-[calc(100vh-308px)] overflow-auto overscroll-none"
       >
       <Table className="min-h-full">
         <TableHeader>

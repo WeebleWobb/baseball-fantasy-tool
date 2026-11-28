@@ -39,7 +39,7 @@ export function PanelCard({
   children,
 }: PanelCardProps) {
   return (
-    <Card className="py-0 shadow-none h-[calc(100vh-221px)]">
+    <Card className="py-0 shadow-none h-[calc(100vh-205px)]">
       <CardHeader className="bg-muted border-0 border-b border-solid py-5 rounded-t-xl sticky">
         <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
