@@ -1,54 +1,38 @@
-# Claude Code Configuration
+# Fantasy Baseball Tool
 
-For complete project context, see [AGENTS.md](./AGENTS.md)
+Read-only Yahoo Fantasy MLB research and draft-list tool. Operated by Barba Con Bigote LLC; free, small audience, hosted on Vercel.
 
-## Terminal Commands
+## Commands
 
-- `npm run dev` - Start development server (runs server.js for HTTPS)
-- `npm run build` - Build production application
-- `npm run start` - Start production server
-- `npm run lint` - Run ESLint
+- Dev: `npm run dev` (HTTPS via `server.js`; Yahoo OAuth requires `localhost-key.pem` and `localhost.pem` in the root)
+- Check work: `npm run lint` · `npm run type-check` · `npm test` · `npm run build`
+- One test file: `npx jest src/__tests__/path/to/file.test.tsx`
+- Coverage: `npm run test:coverage`. Codecov requires 85% patch coverage, so new code ships with tests.
 
-## Before Committing
+## Gotchas
 
-1. Run `npm run lint` and fix all issues
-2. Verify TypeScript compilation passes (no `tsc` errors)
-3. Test authentication flow if auth-related code was modified
+- **Yahoo Fantasy API access is gated.** Every Fantasy endpoint returns 403 until Yahoo approves the app; that's not a code bug. Status, terms, and the pre-release checklist are in `plans/future-enhancements/yahoo-api-compliance.md`.
+- **`plans/` is gitignored and local only.** Specs, task lists, and future enhancements live there.
+- **Feature folders' `index.tsx` is the main component, not a barrel.** Don't add barrel files.
+- **Fixed-height layouts are coupled to `100vh` calcs**: the players table (`data-table.tsx`, scroll area and empty-state cell) and the draft list panels (`panel-card.tsx`). Changing header, padding, or footer height means adjusting them.
 
-## Common Tasks
+## Decisions
 
-### Adding shadcn/ui Components
-- Available components: https://ui.shadcn.com/docs/components
-- Components are copied into `@/components/ui/` and can be modified directly
+- Yahoo calls go through `YahooFantasyAPI` and the `/api/yahoo` proxy, never straight to `fantasysports.yahooapis.com` from the client.
+- Verify any Yahoo endpoint in the official docs before using it: https://developer.yahoo.com/fantasysports/guide/. If the docs don't confirm it, say so.
+- Yahoo compliance: never show complete stats for every player in a league or team on one screen (keep tables paginated and position-filtered); keep the footer attribution; never share Yahoo GUIDs; no paid features, ads, or affiliate revenue without Yahoo's written approval.
+- Zod only at external boundaries (Yahoo responses, OAuth tokens, env vars), always `.loose()`. TypeScript interfaces everywhere else.
+- Stat IDs come from `src/lib/constants.ts`, never hardcoded.
+- UI copy: Title Case titles and buttons, sentence case descriptions, uppercase stat abbreviations, "you", no exclamation marks or emoji.
 
-### Working with Yahoo Fantasy API
-1. **Always verify endpoint exists** in official docs first: https://developer.yahoo.com/fantasysports/guide/
-2. Add method to `YahooFantasyAPI` class in `/lib/yahoo-fantasy.ts`
-3. Create Zod schema in `/lib/schemas/` for the API response (use `.loose()` for permissive validation)
-4. Use `requestWithValidation()` method to validate responses
-5. Add TanStack Query hook to `/hooks/use-yahoo-fantasy.ts`
-6. Use hook in component with proper loading/error states
+## Commits
 
-### Creating Data Tables
-- Reference `/components/players-table/` for implementation patterns
-- Use TanStack Table with shadcn/ui Data Table: https://ui.shadcn.com/docs/components/data-table
+- Summary ≤50 characters, imperative, capitalized, no period, no `type(scope):` prefix
+- Blank line, then `-` bullets listing concrete changes
+- One logical change per commit, each passing lint, types, and tests on its own
+- No issue numbers, no AI attribution
+- Branch from fresh `main`
 
-## Critical Reminders
+## Pull requests
 
-1. **Never use `window.location` for navigation** - Use Next.js `useRouter()` from `next/navigation` (breaks Next.js benefits and testing)
-
-2. **Yahoo stat IDs come from `/lib/constants.ts`** - Don't hardcode stat IDs like "60" or "7" directly
-
-3. **All Yahoo API calls go through `/api/yahoo` proxy** - Never call `https://fantasysports.yahooapis.com` directly from client code
-
-4. **Use Zod only for external data boundaries** - API responses, OAuth tokens, env vars. Use TypeScript interfaces for component props and internal logic
-
-5. **Zod schemas use `.loose()`** - Yahoo API may return additional fields; never use `.strict()`
-
-## Zod Schema Locations
-
-- `src/lib/schemas/games.ts` - MLB game key responses
-- `src/lib/schemas/users.ts` - User profile responses
-- `src/lib/schemas/players.ts` - Player stats responses
-- `src/lib/schemas/auth.ts` - OAuth tokens and JWT validation
-- `src/lib/schemas/env.ts` - Environment variable validation
+Sections: **Overview** (what and why), **Key Changes** (bullets, bold key terms), **Before and After** when behavior changes. No emojis, file lists, test or coverage metrics, or "ready for review" closings.
