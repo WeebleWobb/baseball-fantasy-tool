@@ -139,6 +139,7 @@ export function AvailablePlayersPanel({
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8"
+                      aria-label={`Add to Draft: ${row.original.name.full}`}
                       onClick={() => onAddPlayer(row.original)}
                     >
                       <UserPlus className="h-4 w-4" />

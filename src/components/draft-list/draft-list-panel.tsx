@@ -218,6 +218,7 @@ export function DraftListPanel({
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8"
+                    aria-label={`Move Up: ${row.original.name}`}
                     onClick={() => onMovePlayer(row.original.player_key, 'up')}
                     disabled={isFirst}
                   >
@@ -232,6 +233,7 @@ export function DraftListPanel({
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8"
+                    aria-label={`Move Down: ${row.original.name}`}
                     onClick={() => onMovePlayer(row.original.player_key, 'down')}
                     disabled={isLast}
                   >
@@ -246,6 +248,7 @@ export function DraftListPanel({
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8"
+                    aria-label={`Remove from Draft: ${row.original.name}`}
                     onClick={() => onRemovePlayer(row.original.player_key)}
                   >
                     <UserMinus className="h-4 w-4" />

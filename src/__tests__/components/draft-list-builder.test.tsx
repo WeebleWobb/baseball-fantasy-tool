@@ -147,18 +147,15 @@ describe('DraftListBuilder', () => {
   });
 
   describe('adding players', () => {
-    it('should call addPlayer when add button is clicked', async () => {
+    it('should add the player named by the add button', async () => {
       const user = userEvent.setup();
       setup();
 
-      const addButtons = screen.getAllByRole('button').filter(btn =>
-        btn.querySelector('svg.lucide-user-plus')
-      );
+      await user.click(screen.getByRole('button', { name: 'Add to Draft: Mike Trout' }));
 
-      if (addButtons.length > 0) {
-        await user.click(addButtons[0]);
-        expect(draftListMocks.addPlayer).toHaveBeenCalled();
-      }
+      expect(draftListMocks.addPlayer).toHaveBeenCalledWith(
+        expect.objectContaining({ player_key: '431.p.8967' })
+      );
     });
 
     it('should show Drafted badge when a player is drafted', () => {
@@ -175,54 +172,38 @@ describe('DraftListBuilder', () => {
       expect(screen.getByText('1 player in your draft list')).toBeInTheDocument();
     });
 
-    it('should call removePlayer when remove button is clicked', async () => {
+    it('should remove the player named by the remove button', async () => {
       const user = userEvent.setup();
       setup({ draftList: mockDraftListSingle });
 
-      const removeButtons = screen.getAllByRole('button').filter(btn =>
-        btn.querySelector('svg.lucide-user-minus')
-      );
+      await user.click(screen.getByRole('button', { name: 'Remove from Draft: Mike Trout' }));
 
-      if (removeButtons.length > 0) {
-        await user.click(removeButtons[0]);
-        expect(draftListMocks.removePlayer).toHaveBeenCalledWith('431.p.8967');
-      }
+      expect(draftListMocks.removePlayer).toHaveBeenCalledWith('431.p.8967');
     });
 
-    it('should call movePlayer when down button is clicked', async () => {
+    it('should move the player named by the move down button', async () => {
       const user = userEvent.setup();
       setup({ draftList: mockDraftListMultiple });
 
-      const moveDownButtons = screen.getAllByRole('button').filter(btn =>
-        btn.querySelector('svg.lucide-arrow-down')
-      );
+      await user.click(screen.getByRole('button', { name: 'Move Down: Mike Trout' }));
 
-      await user.click(moveDownButtons[0]);
       expect(draftListMocks.movePlayer).toHaveBeenCalledWith('431.p.8967', 'down');
     });
 
-    it('should call movePlayer when up button is clicked for non-first player', async () => {
+    it('should move the player named by the move up button', async () => {
       const user = userEvent.setup();
       setup({ draftList: mockDraftListMultiple });
 
-      // Get all move up buttons - the second one (index 1) is for Mookie Betts
-      const moveUpButtons = screen.getAllByRole('button').filter(btn =>
-        btn.querySelector('svg.lucide-arrow-up')
-      );
+      await user.click(screen.getByRole('button', { name: 'Move Up: Mookie Betts' }));
 
-      // Click the second player's move up button
-      await user.click(moveUpButtons[1]);
       expect(draftListMocks.movePlayer).toHaveBeenCalledWith('431.p.9988', 'up');
     });
 
-    it('should disable move up for first player', () => {
+    it('should disable move up for the first player and move down for the last', () => {
       setup({ draftList: mockDraftListSingle });
 
-      const moveUpButtons = screen.getAllByRole('button').filter(btn =>
-        btn.querySelector('svg.lucide-arrow-up')
-      );
-
-      expect(moveUpButtons[0]).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Move Up: Mike Trout' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Move Down: Mike Trout' })).toBeDisabled();
     });
   });
 
@@ -354,11 +335,10 @@ describe('DraftListBuilder', () => {
   });
 
   describe('player stats popover', () => {
-    it('should render stats buttons for players', () => {
+    it('should name each stats button after its player', () => {
       setup();
 
-      const tables = screen.getAllByRole('table');
-      expect(tables.length).toBeGreaterThan(0);
+      expect(screen.getByRole('button', { name: 'View Stats: Mike Trout' })).toBeInTheDocument();
     });
   });
 
