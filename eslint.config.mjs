@@ -24,6 +24,19 @@ export default tseslint.config(
       ...nextPlugin.configs["core-web-vitals"].rules,
       "react/react-in-jsx-scope": "off",
       "react/prop-types": "off",
+      // Icon-only buttons render no text, and a tooltip isn't an accessible
+      // name, so screen readers announce them as just "button".
+      // jsx-a11y/control-has-associated-label misses these because it treats
+      // the icon component child as a possible label.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "JSXOpeningElement[name.name='Button']:has(JSXAttribute[name.name='size'][value.value=/^icon/]):not(:has(JSXAttribute[name.name='aria-label']))",
+          message:
+            'Icon-only <Button size="icon"> needs an aria-label (a tooltip is not an accessible name).',
+        },
+      ],
     },
     settings: {
       react: {

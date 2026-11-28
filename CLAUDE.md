@@ -16,7 +16,6 @@ This file holds only what can't be learned from the code: commands, gotchas, and
 - **Yahoo Fantasy API access is gated.** Every Fantasy endpoint returns 403 until Yahoo approves the app; that's not a code bug. Status, terms, and the pre-release checklist are in `plans/future-enhancements/yahoo-api-compliance.md`.
 - **`plans/` is gitignored and local only.** Specs, task lists, and future enhancements live there.
 - **Feature folders' `index.tsx` is the main component, not a barrel.** Don't add barrel files.
-- **Icon-only buttons need an `aria-label`.** Some existing ones (such as "Add to Draft") rely on a tooltip, which isn't an accessible name; don't copy them.
 - **Fixed-height layouts are coupled to `100vh` calcs**: the players table (`data-table.tsx`, scroll area and empty-state cell) and the draft list panels (`panel-card.tsx`). Changing header, padding, or footer height means adjusting them.
 
 ## Browser testing
