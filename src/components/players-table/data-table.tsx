@@ -85,8 +85,9 @@ export function DataTable<TData, TValue>({
     const rows = table.getRowModel().rows
     if (!rows?.length) {
       return (
-        <TableRow>
-          <TableCell colSpan={columns.length} className="h-24 text-center">
+        <TableRow className="hover:bg-transparent">
+          {/* Fills the scroll area below the 40px header and 2px border */}
+          <TableCell colSpan={columns.length} className="h-[calc(100vh-366px)] text-center">
             No results.
           </TableCell>
         </TableRow>
@@ -139,9 +140,9 @@ export function DataTable<TData, TValue>({
       {/* Table - header always visible, body shows skeleton when loading */}
       <div
         data-slot="table-container"
-        className="max-h-[calc(100vh-324px)] overflow-auto overscroll-none"
+        className="h-[calc(100vh-324px)] overflow-auto overscroll-none"
       >
-      <Table>
+      <Table className="min-h-full">
         <TableHeader>
           {table.getHeaderGroups().map((headerGroup) => (
             <TableRow key={headerGroup.id}>
