@@ -59,7 +59,21 @@ describe('ImportSheet', () => {
     it('renders file upload area', () => {
       render(<ImportSheet {...defaultProps} />);
       expect(screen.getByText('Drag & drop CSV file here')).toBeInTheDocument();
-      expect(screen.getByText('or click to browse')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeInTheDocument();
+    });
+
+    it('opens the file picker from the keyboard', async () => {
+      const user = userEvent.setup();
+      const openPicker = jest.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+      render(<ImportSheet {...defaultProps} />);
+
+      const chooseButton = screen.getByRole('button', { name: 'Choose CSV File' });
+      chooseButton.focus();
+      await user.keyboard('{Enter}');
+
+      expect(chooseButton).toHaveFocus();
+      expect(openPicker).toHaveBeenCalledTimes(1);
+      openPicker.mockRestore();
     });
 
     it('renders cancel button', () => {
