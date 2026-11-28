@@ -22,7 +22,6 @@ import {
 import { Input } from "@/components/ui/input"
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll"
 import { FilterButtons } from "@/components/players-table/filter-buttons"
-import LoadingIndicator from "@/components/players-table/loading-indicator"
 import type { PlayerFilterType } from "@/types/hooks"
 import { cn } from "@/lib/utils"
 
@@ -31,7 +30,6 @@ interface DataTableProps<TData, TValue> {
   data: TData[]
   isLoading?: boolean
   initialLoadCount?: number
-  totalMatchingPlayers?: number
   hasMore?: boolean
   onLoadMore?: () => void
   activeFilter?: PlayerFilterType
@@ -45,7 +43,6 @@ export function DataTable<TData, TValue>({
   data,
   isLoading,
   initialLoadCount = 25,
-  totalMatchingPlayers = 0,
   hasMore = false,
   onLoadMore,
   activeFilter = 'ALL_BATTERS',
@@ -55,7 +52,7 @@ export function DataTable<TData, TValue>({
 }: DataTableProps<TData, TValue>) {
   const [sorting, setSorting] = React.useState<SortingState>([])
 
-  const { isNearBottom } = useInfiniteScroll({
+  useInfiniteScroll({
     hasMore,
     onLoadMore: onLoadMore || (() => {}),
     dataLength: data.length,
@@ -88,8 +85,9 @@ export function DataTable<TData, TValue>({
     const rows = table.getRowModel().rows
     if (!rows?.length) {
       return (
-        <TableRow>
-          <TableCell colSpan={columns.length} className="h-24 text-center">
+        <TableRow className="hover:bg-transparent">
+          {/* Fills the scroll area below the 40px header and 2px border (308 + 42) */}
+          <TableCell colSpan={columns.length} className="h-[calc(100vh-350px)] text-center">
             No results.
           </TableCell>
         </TableRow>
@@ -142,9 +140,9 @@ export function DataTable<TData, TValue>({
       {/* Table - header always visible, body shows skeleton when loading */}
       <div
         data-slot="table-container"
-        className="max-h-[calc(100vh-324px)] overflow-auto overscroll-none"
+        className="h-[calc(100vh-308px)] overflow-auto overscroll-none"
       >
-      <Table>
+      <Table className="min-h-full">
         <TableHeader>
           {table.getHeaderGroups().map((headerGroup) => (
             <TableRow key={headerGroup.id}>
@@ -166,16 +164,6 @@ export function DataTable<TData, TValue>({
         </TableBody>
       </Table>
       </div>
-
-      {/* Infinite Scroll Status and Loading - only show when not in initial loading */}
-      {!isLoading && (
-        <LoadingIndicator
-          hasMore={hasMore}
-          isNearBottom={isNearBottom}
-          currentCount={data.length}
-          totalCount={totalMatchingPlayers}
-        />
-      )}
     </>
   )
 } 

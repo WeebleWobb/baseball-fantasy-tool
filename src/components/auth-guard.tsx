@@ -3,6 +3,7 @@
 import { useSession, signIn } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { useYahooFantasy } from "@/hooks/use-yahoo-fantasy";
+import { APP_NAME } from "@/lib/constants";
 
 interface AuthGuardProps {
   children: React.ReactNode;
@@ -29,7 +30,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="text-center">
-          <h1 className="text-2xl font-bold mb-4">Yahoo Fantasy Baseball Tool</h1>
+          <h1 className="text-2xl font-bold mb-4">{APP_NAME}</h1>
           <p className="mb-4">Please sign in with your Yahoo account to get started.</p>
           <Button 
             className="cursor-pointer w-full bg-[#7d2eff] py-3"

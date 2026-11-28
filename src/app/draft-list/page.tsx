@@ -30,7 +30,7 @@ export default function DraftListPage() {
   return (
     <AuthGuard>
       <AppHeader userProfile={userProfile} />
-      <main className="p-8">
+      <main className="p-6">
         <PageHeader
           title="Draft List Builder"
           subtitle="Build your fantasy baseball draft list by adding players from the available pool"

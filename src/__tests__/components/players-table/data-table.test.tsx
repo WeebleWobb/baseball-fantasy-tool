@@ -94,24 +94,4 @@ describe('DataTable Integration', () => {
     expect(mockOnSearchChange).toHaveBeenCalledTimes(2)
   })
 
-  it('should handle infinite scroll status display correctly', () => {
-    // Test with hasMore = true
-    setup(mockPlayersWithRank, {
-      totalMatchingPlayers: 100,
-      hasMore: true,
-      onLoadMore: jest.fn()
-    })
-
-    expect(screen.getByText('Showing 3 of 100 players - Scroll down to load more')).toBeInTheDocument()
-    
-    // Test with hasMore = false (all data loaded)
-    setup(mockPlayersWithRank, {
-      totalMatchingPlayers: 3,
-      hasMore: false,
-      onLoadMore: jest.fn()
-    })
-
-    expect(screen.getByText('Showing 3 of 3 players - All players loaded')).toBeInTheDocument()
-  })
-
 }) 

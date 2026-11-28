@@ -35,7 +35,7 @@ export default function Home() {
   return (
     <AuthGuard>
       <AppHeader userProfile={userProfile} />
-      <main className="p-8">
+      <main className="p-6">
         <PageHeader
           title={getSeasonTitle(playersData.season, playersData.timePeriod)}
           isLoading={playersData.isLoading}
@@ -52,7 +52,6 @@ export default function Home() {
           columns={playersData.columns}
           data={playersData.filteredPlayers}
           isLoading={playersData.isLoading}
-          totalMatchingPlayers={playersData.totalMatchingPlayers}
           hasMore={playersData.hasMore}
           onLoadMore={playersData.loadMorePlayers}
           activeFilter={playersData.activeFilter}
