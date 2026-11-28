@@ -32,5 +32,5 @@ This file holds only what can't be learned from the code: commands, gotchas, and
 - Yahoo compliance: never show complete stats for every player in a league or team on one screen (keep tables paginated and position-filtered); keep the footer attribution; never share Yahoo GUIDs; no paid features, ads, or affiliate revenue without Yahoo's written approval.
 - Zod only at external boundaries (Yahoo responses, OAuth tokens, env vars), always `.loose()`. TypeScript interfaces everywhere else.
 - Stat IDs come from `src/lib/constants.ts`, never hardcoded.
-- `/privacy` and `/terms` are drafts pending lawyer review. Don't change legal wording without asking. Any change to what the app stores, tracks, or sends to third parties must update `/privacy` in the same PR.
+- The privacy policy and terms are written in `legal/*.md`, the single source the `/privacy` and `/terms` pages render at build time; edit the Markdown, not the pages. They are drafts pending lawyer review. Don't change legal wording without asking. Any change to what the app stores, tracks, or sends to third parties must update `/privacy` in the same PR.
 - UI copy: Title Case titles and buttons, sentence case descriptions, uppercase stat abbreviations, "you", no exclamation marks or emoji.

@@ -52,7 +52,7 @@ All planned features use the same read-only access described below.
 - Yahoo user identifiers are never shared with third parties. There are no analytics, trackers, or third-party scripts.
 - The app is hosted on Vercel, which keeps standard request logs.
 
-Full details are in the app's Privacy Policy and Terms of Service, shared along with the preview link.
+Full details: [Privacy Policy](legal/privacy-policy.md) · [Terms of Service](legal/terms-of-service.md)
 
 ## Contact
 
