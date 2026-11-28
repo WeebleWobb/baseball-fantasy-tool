@@ -3,6 +3,7 @@ import tseslint from "typescript-eslint";
 import reactPlugin from "eslint-plugin-react";
 import reactHooksPlugin from "eslint-plugin-react-hooks";
 import nextPlugin from "@next/eslint-plugin-next";
+import jsxA11yPlugin from "eslint-plugin-jsx-a11y";
 
 export default tseslint.config(
   js.configs.recommended,
@@ -13,6 +14,7 @@ export default tseslint.config(
       react: reactPlugin,
       "react-hooks": reactHooksPlugin,
       "@next/next": nextPlugin,
+      "jsx-a11y": jsxA11yPlugin,
     },
     rules: {
       ...reactPlugin.configs.recommended.rules,
@@ -24,6 +26,15 @@ export default tseslint.config(
       ...nextPlugin.configs["core-web-vitals"].rules,
       "react/react-in-jsx-scope": "off",
       "react/prop-types": "off",
+      // Accessibility: the recommended set catches clickable divs without
+      // keyboard support, missing alt text, invalid aria-*, and similar.
+      ...jsxA11yPlugin.configs.recommended.rules,
+      // Not in the recommended set: interactive elements, including the shadcn
+      // Button, must have a text label.
+      "jsx-a11y/control-has-associated-label": [
+        "error",
+        { controlComponents: ["Button"], depth: 3 },
+      ],
       // Icon-only buttons render no text, and a tooltip isn't an accessible
       // name, so screen readers announce them as just "button".
       // jsx-a11y/control-has-associated-label misses these because it treats
