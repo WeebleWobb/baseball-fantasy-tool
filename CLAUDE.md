@@ -2,6 +2,8 @@
 
 Read-only Yahoo Fantasy MLB research and draft-list tool. Operated by Barba Con Bigote LLC; free, small audience, hosted on Vercel.
 
+This file holds only what can't be learned from the code: commands, gotchas, and decisions made outside the repo. Before adding a line, apply the test in the [Claude Code best practices](https://code.claude.com/docs/en/best-practices#keep-claudemd-short): could Claude find it by reading the code, and would it look? If both, leave it out. Rules that must never be broken belong in a hook or deny rule in `.claude/settings.json`, not here.
+
 ## Commands
 
 - Dev: `npm run dev` (HTTPS via `server.js`; Yahoo OAuth requires `localhost-key.pem` and `localhost.pem` in the root)
@@ -14,6 +16,7 @@ Read-only Yahoo Fantasy MLB research and draft-list tool. Operated by Barba Con 
 - **Yahoo Fantasy API access is gated.** Every Fantasy endpoint returns 403 until Yahoo approves the app; that's not a code bug. Status, terms, and the pre-release checklist are in `plans/future-enhancements/yahoo-api-compliance.md`.
 - **`plans/` is gitignored and local only.** Specs, task lists, and future enhancements live there.
 - **Feature folders' `index.tsx` is the main component, not a barrel.** Don't add barrel files.
+- **Icon-only buttons need an `aria-label`.** Some existing ones (such as "Add to Draft") rely on a tooltip, which isn't an accessible name; don't copy them.
 - **Fixed-height layouts are coupled to `100vh` calcs**: the players table (`data-table.tsx`, scroll area and empty-state cell) and the draft list panels (`panel-card.tsx`). Changing header, padding, or footer height means adjusting them.
 
 ## Browser testing
@@ -30,4 +33,5 @@ Read-only Yahoo Fantasy MLB research and draft-list tool. Operated by Barba Con 
 - Yahoo compliance: never show complete stats for every player in a league or team on one screen (keep tables paginated and position-filtered); keep the footer attribution; never share Yahoo GUIDs; no paid features, ads, or affiliate revenue without Yahoo's written approval.
 - Zod only at external boundaries (Yahoo responses, OAuth tokens, env vars), always `.loose()`. TypeScript interfaces everywhere else.
 - Stat IDs come from `src/lib/constants.ts`, never hardcoded.
+- `/privacy` and `/terms` are drafts pending lawyer review. Don't change legal wording without asking. Any change to what the app stores, tracks, or sends to third parties must update `/privacy` in the same PR.
 - UI copy: Title Case titles and buttons, sentence case descriptions, uppercase stat abbreviations, "you", no exclamation marks or emoji.
