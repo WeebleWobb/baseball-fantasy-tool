@@ -81,7 +81,6 @@ describe('useYahooFantasy', () => {
   it('should fetch user info when authenticated', async () => {
     mockUseSession.mockReturnValue({
       data: {
-        accessToken: 'test-access-token',
         user: { name: 'Test User' },
         expires: '2024-12-31',
       },
@@ -111,7 +110,6 @@ describe('useYahooFantasy', () => {
   it('should fetch players with pagination options', async () => {
     mockUseSession.mockReturnValue({
       data: {
-        accessToken: 'test-access-token',
         user: { name: 'Test User' },
         expires: '2024-12-31',
       },
@@ -146,7 +144,6 @@ describe('useYahooFantasy', () => {
   it('should handle API errors gracefully', async () => {
     mockUseSession.mockReturnValue({
       data: {
-        accessToken: 'test-access-token',
         user: { name: 'Test User' },
         expires: '2024-12-31',
       },
@@ -183,7 +180,6 @@ describe('useYahooFantasy', () => {
   it('should handle token refresh errors by signing out', () => {
     mockUseSession.mockReturnValue({
       data: {
-        accessToken: 'test-access-token',
         user: { name: 'Test User' },
         expires: '2024-12-31',
         error: 'RefreshAccessTokenError' as const,
@@ -226,7 +222,6 @@ describe('useYahooFantasy', () => {
   it('should handle playerType parameter and create separate cache entries', async () => {
     mockUseSession.mockReturnValue({
       data: {
-        accessToken: 'test-access-token',
         user: { name: 'Test User' },
         expires: '2024-12-31',
       },
@@ -279,7 +274,6 @@ describe('useYahooFantasy', () => {
     beforeEach(() => {
       mockUseSession.mockReturnValue({
         data: {
-          accessToken: 'test-access-token',
           user: { name: 'Test User' },
           expires: '2024-12-31',
         },

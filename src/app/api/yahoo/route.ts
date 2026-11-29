@@ -1,25 +1,42 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
+import { getToken } from 'next-auth/jwt';
 import axios, { AxiosError } from 'axios';
+import { getEnv } from '@/lib/schemas/env';
 import { logResponse } from '@/lib/schemas/dev-logger';
+import { isAllowedYahooEndpoint } from '@/lib/yahoo-endpoints';
 
 const YAHOO_FANTASY_BASE_URL = 'https://fantasysports.yahooapis.com/fantasy/v2';
 
-export async function GET(request: Request) {
+// Upstream statuses passed through as-is; anything else becomes 502
+const PASSTHROUGH_STATUSES = new Set([401, 403, 404, 429]);
+
+type ProxyErrorCode = 'unauthorized' | 'session_expired' | 'endpoint_not_allowed' | 'yahoo_error';
+
+function errorResponse(error: ProxyErrorCode, status: number) {
+  return NextResponse.json({ error }, { status });
+}
+
+export async function GET(request: NextRequest) {
+  const token = await getToken({ req: request, secret: getEnv().NEXTAUTH_SECRET });
+
+  if (!token?.accessToken) {
+    return errorResponse('unauthorized', 401);
+  }
+
+  if (token.error) {
+    return errorResponse('session_expired', 401);
+  }
+
+  const endpoint = new URL(request.url).searchParams.get('endpoint');
+
+  if (!endpoint || !isAllowedYahooEndpoint(endpoint)) {
+    return errorResponse('endpoint_not_allowed', 400);
+  }
+
   try {
-    const { searchParams } = new URL(request.url);
-    const endpoint = searchParams.get('endpoint');
-    const accessToken = request.headers.get('Authorization')?.split('Bearer ')[1];
-
-    if (!endpoint || !accessToken) {
-      return NextResponse.json(
-        { error: 'Missing endpoint or access token' },
-        { status: 400 }
-      );
-    }
-
     const response = await axios.get(`${YAHOO_FANTASY_BASE_URL}${endpoint}`, {
       headers: {
-        'Authorization': `Bearer ${accessToken}`,
+        'Authorization': `Bearer ${token.accessToken}`,
         'Accept': 'application/json',
         'Content-Type': 'application/json',
       },
@@ -33,24 +50,8 @@ export async function GET(request: Request) {
 
     return NextResponse.json(response.data);
   } catch (error: unknown) {
-    if (error instanceof AxiosError) {
-      return NextResponse.json(
-        {
-          error: 'Failed to fetch from Yahoo API',
-          message: error.response?.data || error.message,
-          statusCode: error.response?.status || 500
-        },
-        { status: error.response?.status || 500 }
-      );
-    }
-
-    return NextResponse.json(
-      {
-        error: 'An unexpected error occurred',
-        message: error instanceof Error ? error.message : 'Unknown error',
-        statusCode: 500
-      },
-      { status: 500 }
-    );
+    const upstreamStatus = error instanceof AxiosError ? error.response?.status : undefined;
+    const status = upstreamStatus && PASSTHROUGH_STATUSES.has(upstreamStatus) ? upstreamStatus : 502;
+    return errorResponse('yahoo_error', status);
   }
 }

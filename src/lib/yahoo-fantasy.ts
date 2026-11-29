@@ -11,19 +11,12 @@ import {
 } from '@/lib/schemas';
 
 export class YahooFantasyAPI {
-  private readonly accessToken: string;
   private readonly gameKeys: Map<string, string> = new Map();
 
-  constructor(accessToken: string) {
-    this.accessToken = accessToken;
-  }
-
+  // No token here: /api/yahoo reads it from the session cookie server-side
   private async request<T>(endpoint: string): Promise<T> {
     const response = await axios.get('/api/yahoo', {
-      params: { endpoint },
-      headers: {
-        'Authorization': `Bearer ${this.accessToken}`
-      }
+      params: { endpoint }
     });
     return response.data;
   }
