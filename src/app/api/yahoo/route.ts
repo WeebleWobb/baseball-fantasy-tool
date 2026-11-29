@@ -10,10 +10,13 @@ const YAHOO_FANTASY_BASE_URL = 'https://fantasysports.yahooapis.com/fantasy/v2';
 // Upstream statuses passed through as-is; anything else becomes 502
 const PASSTHROUGH_STATUSES = new Set([401, 403, 404, 429]);
 
+// Responses carry the user's Yahoo data; keep them out of shared and browser caches
+const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' };
+
 type ProxyErrorCode = 'unauthorized' | 'session_expired' | 'endpoint_not_allowed' | 'yahoo_error';
 
 function errorResponse(error: ProxyErrorCode, status: number) {
-  return NextResponse.json({ error }, { status });
+  return NextResponse.json({ error }, { status, headers: NO_STORE_HEADERS });
 }
 
 export async function GET(request: NextRequest) {
@@ -49,7 +52,7 @@ export async function GET(request: NextRequest) {
     // Log response in development for schema building
     logResponse(path, response.data);
 
-    return NextResponse.json(response.data);
+    return NextResponse.json(response.data, { headers: NO_STORE_HEADERS });
   } catch (error: unknown) {
     const upstreamStatus = error instanceof AxiosError ? error.response?.status : undefined;
     const status = upstreamStatus && PASSTHROUGH_STATUSES.has(upstreamStatus) ? upstreamStatus : 502;

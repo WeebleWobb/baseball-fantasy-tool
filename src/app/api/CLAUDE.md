@@ -4,6 +4,7 @@
 
 - **Yahoo tokens never leave the server.** The route reads them from the encrypted NextAuth cookie with `getToken`. Never put tokens on the session (`authOptions.callbacks.session`), in a response body, or in a client request header.
 - **Every Yahoo path must pass `toAllowedYahooPath`** (`src/lib/yahoo-endpoints.ts`), which rebuilds the path from validated parts; the proxy forwards only that rebuilt path. Adding a Yahoo call means adding its exact shape and a test in `src/__tests__/lib/yahoo-endpoints.test.ts`. Keep `count` capped at 25.
+- **Every response sends `Cache-Control: private, no-store`.** Auth is cookie-based, so shared caches would otherwise be allowed to store user data.
 - **Errors are `{ error: code }` only**: `unauthorized` (401), `session_expired` (401), `endpoint_not_allowed` (400), `yahoo_error` (upstream 401/403/404/429 keep their status, anything else is 502). Never return Yahoo's error body or message.
 - The Yahoo compliance rules in the root `CLAUDE.md` apply to anything this proxy enables.
 

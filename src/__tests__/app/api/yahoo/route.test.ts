@@ -44,6 +44,8 @@ const MockAxiosError = axios.AxiosError as unknown as new (
   response?: { status: number; data: unknown }
 ) => Error
 
+const NO_STORE = { 'Cache-Control': 'private, no-store' }
+
 const PROFILE = '/users;use_login=1/profile'
 const GAMES = '/games;game_codes=mlb;seasons=2026'
 const PLAYERS = '/game/469/players;start=0;count=25;sort=AR;status=A;position=B/stats'
@@ -76,20 +78,20 @@ describe('Yahoo API Route', () => {
     it('should return 401 unauthorized without a session', async () => {
       await setup(PROFILE, null)
 
-      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'unauthorized' }, { status: 401 })
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'unauthorized' }, { status: 401, headers: NO_STORE })
       expect(mockAxiosGet).not.toHaveBeenCalled()
     })
 
     it('should return 401 unauthorized when the session has no access token', async () => {
       await setup(PROFILE, { sub: 'user' })
 
-      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'unauthorized' }, { status: 401 })
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'unauthorized' }, { status: 401, headers: NO_STORE })
     })
 
     it('should return 401 session_expired when the refresh failed', async () => {
       await setup(PROFILE, { accessToken: 'old', error: 'RefreshAccessTokenError' })
 
-      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'session_expired' }, { status: 401 })
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'session_expired' }, { status: 401, headers: NO_STORE })
       expect(mockAxiosGet).not.toHaveBeenCalled()
     })
   })
@@ -104,7 +106,7 @@ describe('Yahoo API Route', () => {
     ])('should return 400 endpoint_not_allowed for %s', async (_label, endpoint) => {
       await setup(endpoint)
 
-      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'endpoint_not_allowed' }, { status: 400 })
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'endpoint_not_allowed' }, { status: 400, headers: NO_STORE })
       expect(mockAxiosGet).not.toHaveBeenCalled()
     })
   })
@@ -125,7 +127,7 @@ describe('Yahoo API Route', () => {
             params: { format: 'json' },
           })
         )
-        expect(mockNextResponseJson).toHaveBeenCalledWith(data)
+        expect(mockNextResponseJson).toHaveBeenCalledWith(data, { headers: NO_STORE })
       }
     )
   })
@@ -138,7 +140,7 @@ describe('Yahoo API Route', () => {
 
       await setup()
 
-      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status })
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status, headers: NO_STORE })
     })
 
     it('should map other upstream statuses to 502', async () => {
@@ -146,7 +148,7 @@ describe('Yahoo API Route', () => {
 
       await setup()
 
-      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 502 })
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 502, headers: NO_STORE })
     })
 
     it('should map network failures to 502', async () => {
@@ -154,7 +156,7 @@ describe('Yahoo API Route', () => {
 
       await setup()
 
-      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 502 })
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 502, headers: NO_STORE })
     })
 
     it('should map unexpected errors to 502', async () => {
@@ -162,7 +164,7 @@ describe('Yahoo API Route', () => {
 
       await setup()
 
-      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 502 })
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 502, headers: NO_STORE })
     })
   })
 })
