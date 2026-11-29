@@ -7,8 +7,8 @@ import {
   setupDraftListMock,
   setupPlayersManagerMock,
   setupInfiniteScrollMock,
-  mockUseYahooFantasy,
-  createMockYahooFantasyHook,
+  mockUsePlayerPool,
+  createMockPlayerPoolResult,
 } from '@/__tests__/utils/test-mocks';
 import {
   mockMixedPlayersWithRank,
@@ -16,6 +16,7 @@ import {
   mockDraftListMultiple,
   mockDraftListWithPitcher,
 } from '@/__tests__/utils/test-fixtures';
+import { createMockFile } from '@/__tests__/utils/test-helpers';
 import type { usePlayersManager } from '@/hooks/use-players-manager';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 import type { StoredDraftPlayer } from '@/types/draft-list';
@@ -69,26 +70,26 @@ describe('DraftListBuilder', () => {
     players?: PlayerWithRank[];
     playersManagerOverrides?: Partial<ReturnType<typeof usePlayersManager>>;
     importSheetOpen?: boolean;
+    poolError?: Error | null;
   } = {}) => {
     const {
       draftList = [],
       players = mockMixedPlayersWithRank,
       playersManagerOverrides = {},
       importSheetOpen = false,
+      poolError = null,
     } = options;
 
     draftListMocks = setupDraftListMock(draftList);
     playersManagerMocks = setupPlayersManagerMock(players, playersManagerOverrides);
     setupInfiniteScrollMock();
 
-    // Setup useYahooFantasy mock for import matching
-    mockUseYahooFantasy.mockReturnValue(createMockYahooFantasyHook({
-      usePlayersComprehensive: jest.fn().mockReturnValue({
-        data: players,
-        isLoading: false,
-        error: null,
-      }),
-    }));
+    // Player pools for import matching
+    mockUsePlayerPool.mockReturnValue(
+      createMockPlayerPoolResult(
+        poolError ? ({ data: undefined, error: poolError } as Parameters<typeof createMockPlayerPoolResult>[0]) : { data: players }
+      )
+    );
 
     const onImportSheetOpenChange = jest.fn();
 
@@ -491,6 +492,35 @@ describe('DraftListBuilder', () => {
       setup({ draftList: mockDraftListMultiple });
 
       expect(screen.getByText('2 players in your draft list')).toBeInTheDocument();
+    });
+  });
+
+  describe('CSV import matching', () => {
+    const uploadCsv = async (content: string) => {
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await userEvent.upload(fileInput, createMockFile(content));
+    };
+
+    it('should match names in the player pool and report names outside it as not found', async () => {
+      setup({ importSheetOpen: true });
+      const inPool = mockMixedPlayersWithRank[0];
+
+      await uploadCsv(`${inPool.name.full},${inPool.editorial_team_abbr}\nDeep Bench Prospect,XXX`);
+
+      await waitFor(() => {
+        expect(screen.getByText(/1 of 2 players matched/)).toBeInTheDocument();
+      });
+      expect(screen.getByText('Deep Bench Prospect')).toBeInTheDocument();
+      expect(screen.getByText('Not found')).toBeInTheDocument();
+    });
+
+    it('should explain when the player pool failed to load', () => {
+      setup({ importSheetOpen: true, poolError: new Error('Forbidden') });
+
+      expect(
+        screen.getByText("Player data couldn't load from Yahoo, so imported names can't be matched yet.")
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled();
     });
   });
 });

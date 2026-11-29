@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Upload } from 'lucide-react';
-import { useYahooFantasy } from "@/hooks/use-yahoo-fantasy";
+import { useUserInfo } from "@/hooks/use-yahoo-fantasy";
 import { AuthGuard } from "@/components/auth-guard";
 import { AppHeader } from "@/components/app-header";
 import { PageHeader } from "@/components/page-header";
@@ -12,7 +12,6 @@ import { extractUserProfile } from "@/lib/user-profile";
 
 export default function DraftListPage() {
   const [importSheetOpen, setImportSheetOpen] = useState(false);
-  const { useUserInfo } = useYahooFantasy();
   const { data: userInfo } = useUserInfo();
   const userProfile = extractUserProfile(userInfo);
 

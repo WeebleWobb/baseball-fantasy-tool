@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { AxiosError } from 'axios';
 
 import type { PlayerFilterType, StatType } from '@/types/hooks';
 import type { YahooPlayerStats } from '@/types/yahoo-fantasy';
@@ -10,15 +10,47 @@ import {
   type PlayersResponse
 } from '@/lib/schemas';
 
+/** Players per Yahoo request; the proxy allowlist caps `count` at 25 */
+const PLAYERS_PAGE_SIZE = 25;
+
+/** A failed /api/yahoo call: HTTP status (0 for network failures) and the proxy's error code */
+export class YahooApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string) {
+    super(`Yahoo request failed: ${code} (${status})`);
+    this.name = 'YahooApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function toYahooApiError(error: unknown): YahooApiError {
+  if (error instanceof AxiosError) {
+    const data: unknown = error.response?.data;
+    const code =
+      data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
+        ? data.error
+        : 'network_error';
+    return new YahooApiError(error.response?.status ?? 0, code);
+  }
+  return new YahooApiError(0, 'network_error');
+}
+
 export class YahooFantasyAPI {
   private readonly gameKeys: Map<string, string> = new Map();
 
   // No token here: /api/yahoo reads it from the session cookie server-side
   private async request<T>(endpoint: string): Promise<T> {
-    const response = await axios.get('/api/yahoo', {
-      params: { endpoint }
-    });
-    return response.data;
+    try {
+      const response = await axios.get('/api/yahoo', {
+        params: { endpoint }
+      });
+      return response.data;
+    } catch (error) {
+      throw toYahooApiError(error);
+    }
   }
 
   private async requestWithValidation<T>(
@@ -162,60 +194,28 @@ export class YahooFantasyAPI {
     return this.transformPlayersResponse(response);
   }
 
-  async getMLBPlayersComprehensive(options: { playerType?: PlayerFilterType; maxPlayers?: number; statType?: StatType; seasonYear?: 'current' | 'last' } = {}): Promise<YahooPlayerStats[]> {
-    const { playerType = 'ALL_BATTERS', maxPlayers = Infinity, statType = 'season', seasonYear = 'current' } = options;
-    const batchSize = 25;
-    const maxRetries = 3;
-    const retryDelay = 1000;
+  /**
+   * The top `limit` players by Yahoo actual rank (sort=AR), 25 per request.
+   * No retries here: React Query owns retrying the whole pool.
+   */
+  async getMLBPlayerPool(options: { playerType?: PlayerFilterType; statType?: StatType; seasonYear?: 'current' | 'last'; limit: number }): Promise<YahooPlayerStats[]> {
+    const { playerType = 'ALL_BATTERS', statType = 'season', seasonYear = 'current', limit } = options;
+    const players: YahooPlayerStats[] = [];
 
-    const allPlayers: YahooPlayerStats[] = [];
-    let currentStart = 0;
-    let hasMorePlayers = true;
-    let consecutiveEmptyResponses = 0;
+    while (players.length < limit) {
+      const count = Math.min(PLAYERS_PAGE_SIZE, limit - players.length);
+      const page = await this.getMLBPlayers({
+        start: players.length,
+        count,
+        playerType,
+        statType,
+        seasonYear
+      });
 
-    while (hasMorePlayers && allPlayers.length < maxPlayers) {
-      let retryCount = 0;
-      let success = false;
-
-      while (retryCount < maxRetries && !success) {
-        try {
-          const batchPlayers = await this.getMLBPlayers({
-            start: currentStart,
-            count: batchSize,
-            playerType,
-            statType,
-            seasonYear
-          });
-
-          if (batchPlayers.length === 0) {
-            consecutiveEmptyResponses++;
-            if (consecutiveEmptyResponses >= 2) {
-              hasMorePlayers = false;
-            }
-          } else {
-            consecutiveEmptyResponses = 0;
-            allPlayers.push(...batchPlayers);
-
-            if (batchPlayers.length < batchSize) {
-              hasMorePlayers = false;
-            }
-          }
-
-          success = true;
-        } catch (error) {
-          retryCount++;
-          if (retryCount < maxRetries) {
-            await new Promise(resolve => setTimeout(resolve, retryDelay * Math.pow(2, retryCount - 1)));
-          } else {
-            // Throw the error instead of silently failing so UI can display it
-            throw error;
-          }
-        }
-      }
-
-      currentStart += batchSize;
+      players.push(...page);
+      if (page.length < count) break;
     }
 
-    return allPlayers;
+    return players;
   }
 }

@@ -1,388 +1,140 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReactNode } from 'react'
-import { useYahooFantasy } from '@/hooks/use-yahoo-fantasy'
-import { YahooFantasyAPI } from '@/lib/yahoo-fantasy'
-import { useSession, signOut } from 'next-auth/react'
+import { useUserInfo, usePlayerPool, isClientError, shouldRetry } from '@/hooks/use-yahoo-fantasy'
+import { YahooFantasyAPI, YahooApiError } from '@/lib/yahoo-fantasy'
+import { PLAYER_POOL_LIMITS } from '@/lib/constants'
 import { mockUserInfo, mockPlayersSimple } from '@/__tests__/utils/test-fixtures'
+import {
+  mockUseSession,
+  createMockSessionAuthenticated,
+  createMockSessionLoading,
+  createMockSessionUnauthenticated,
+} from '@/__tests__/utils/test-mocks'
 
-// Simple inline mocks
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
+  signIn: jest.fn(),
   signOut: jest.fn(),
 }))
 
-jest.mock('@/lib/yahoo-fantasy')
+// The hook creates one API instance at module load; hand it a shared mock
+// and keep the real YahooApiError so the retry predicate can check it
+jest.mock('@/lib/yahoo-fantasy', () => {
+  const actual = jest.requireActual('@/lib/yahoo-fantasy')
+  const api = { getUserInfo: jest.fn(), getMLBPlayerPool: jest.fn() }
+  return { YahooApiError: actual.YahooApiError, YahooFantasyAPI: jest.fn(() => api) }
+})
 
-const mockUseSession = useSession as jest.MockedFunction<typeof useSession>
-const mockSignOut = signOut as jest.MockedFunction<typeof signOut>
-const MockedYahooFantasyAPI = YahooFantasyAPI as jest.MockedClass<typeof YahooFantasyAPI>
+const mockApi = new YahooFantasyAPI() as unknown as jest.Mocked<Pick<YahooFantasyAPI, 'getUserInfo' | 'getMLBPlayerPool'>>
 
-describe('useYahooFantasy', () => {
+const sessionWithRefreshError = () => ({
+  ...createMockSessionAuthenticated(),
+  data: { user: { name: 'Test User' }, expires: '2024-12-31', error: 'RefreshAccessTokenError' as const },
+})
+
+describe('use-yahoo-fantasy hooks', () => {
   let queryClient: QueryClient
-  let mockApiInstance: jest.Mocked<YahooFantasyAPI>
 
-  const createWrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={queryClient}>
-      {children}
-    </QueryClientProvider>
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
 
+  const renderPool = (options: Partial<Parameters<typeof usePlayerPool>[0]> = {}) =>
+    renderHook(() => usePlayerPool({ playerType: 'ALL_BATTERS', statType: 'season', seasonYear: 'current', ...options }), { wrapper })
+
   beforeEach(() => {
-    queryClient = new QueryClient({
-      defaultOptions: {
-        queries: {
-          retry: false,
-        },
-      },
-    })
-
-    mockApiInstance = {
-      getUserInfo: jest.fn(),
-      getMLBPlayers: jest.fn(),
-      getMLBPlayersComprehensive: jest.fn(),
-      getMLBGameKey: jest.fn(),
-    } as unknown as jest.Mocked<YahooFantasyAPI>
-
-    MockedYahooFantasyAPI.mockImplementation(() => mockApiInstance)
+    queryClient = new QueryClient()
     jest.clearAllMocks()
+    mockUseSession.mockReturnValue(createMockSessionAuthenticated())
   })
 
-  it('should return disabled hooks when not authenticated', () => {
-    mockUseSession.mockReturnValue({
-      data: null,
-      status: 'unauthenticated',
-      update: jest.fn()
-    })
-
-    const { result } = renderHook(() => useYahooFantasy(), {
-      wrapper: createWrapper,
-    })
-
-    const { useUserInfo, usePlayers, usePlayersComprehensive } = result.current
-    
-    const userInfoResult = renderHook(() => useUserInfo(), {
-      wrapper: createWrapper,
-    })
-    
-    const playersResult = renderHook(() => usePlayers(), {
-      wrapper: createWrapper,
-    })
-
-    const playersComprehensiveResult = renderHook(() => usePlayersComprehensive(), {
-      wrapper: createWrapper,
-    })
-
-    expect(userInfoResult.result.current.data).toBeUndefined()
-    expect(playersResult.result.current.data).toBeUndefined()
-    expect(playersComprehensiveResult.result.current.data).toBeUndefined()
+  afterEach(() => {
+    queryClient.clear()
   })
 
-  it('should fetch user info when authenticated', async () => {
-    mockUseSession.mockReturnValue({
-      data: {
-        user: { name: 'Test User' },
-        expires: '2024-12-31',
-      },
-      status: 'authenticated',
-      update: jest.fn(),
+  describe.each([
+    ['loading', createMockSessionLoading],
+    ['unauthenticated', createMockSessionUnauthenticated],
+    ['refresh error', sessionWithRefreshError],
+  ])('when the session is %s', (_, session) => {
+    it('should not fetch user info or players', () => {
+      mockUseSession.mockReturnValue(session())
+
+      const userInfo = renderHook(() => useUserInfo(), { wrapper })
+      const pool = renderPool()
+
+      expect(userInfo.result.current.fetchStatus).toBe('idle')
+      expect(pool.result.current.fetchStatus).toBe('idle')
+      expect(mockApi.getUserInfo).not.toHaveBeenCalled()
+      expect(mockApi.getMLBPlayerPool).not.toHaveBeenCalled()
     })
-
-    mockApiInstance.getUserInfo.mockResolvedValue(mockUserInfo)
-
-    const { result } = renderHook(() => useYahooFantasy(), {
-      wrapper: createWrapper,
-    })
-
-    const { useUserInfo } = result.current
-    const userInfoResult = renderHook(() => useUserInfo(), {
-      wrapper: createWrapper,
-    })
-
-    await waitFor(() => {
-      expect(userInfoResult.result.current.data).toBeDefined()
-    })
-
-    expect(mockApiInstance.getUserInfo).toHaveBeenCalledTimes(1)
-    expect(userInfoResult.result.current.data).toEqual(mockUserInfo)
   })
 
-  it('should fetch players with pagination options', async () => {
-    mockUseSession.mockReturnValue({
-      data: {
-        user: { name: 'Test User' },
-        expires: '2024-12-31',
-      },
-      status: 'authenticated',
-      update: jest.fn(),
-    })
+  describe('useUserInfo', () => {
+    it('should fetch user info under the user-info key', async () => {
+      mockApi.getUserInfo.mockResolvedValue(mockUserInfo)
 
-    mockApiInstance.getMLBPlayers.mockResolvedValue(mockPlayersSimple)
+      const { result } = renderHook(() => useUserInfo(), { wrapper })
 
-    const { result } = renderHook(() => useYahooFantasy(), {
-      wrapper: createWrapper,
+      await waitFor(() => expect(result.current.data).toEqual(mockUserInfo))
+      expect(queryClient.getQueryData(['user-info'])).toEqual(mockUserInfo)
     })
-
-    const { usePlayers } = result.current
-    const playersResult = renderHook(() => 
-      usePlayers({ start: 25, count: 50 }), {
-      wrapper: createWrapper,
-    })
-
-    await waitFor(() => {
-      expect(playersResult.result.current.data).toBeDefined()
-    })
-
-    expect(mockApiInstance.getMLBPlayers).toHaveBeenCalledWith({
-      start: 25,
-      count: 50,
-      playerType: 'ALL_BATTERS'
-    })
-    expect(playersResult.result.current.data).toEqual(mockPlayersSimple)
   })
 
-  it('should handle API errors gracefully', async () => {
-    mockUseSession.mockReturnValue({
-      data: {
-        user: { name: 'Test User' },
-        expires: '2024-12-31',
-      },
-      status: 'authenticated',
-      update: jest.fn(),
-    })
+  describe('usePlayerPool', () => {
+    it('should fetch the capped pool under the player-pool key', async () => {
+      mockApi.getMLBPlayerPool.mockResolvedValue(mockPlayersSimple)
 
-    mockApiInstance.getUserInfo.mockRejectedValue(new Error('API Error'))
-    mockApiInstance.getMLBPlayers.mockRejectedValue(new Error('API Error'))
+      const { result } = renderPool({ playerType: 'ALL_PITCHERS', statType: 'lastweek', seasonYear: 'last' })
 
-    const { result } = renderHook(() => useYahooFantasy(), {
-      wrapper: createWrapper,
-    })
-
-    const { useUserInfo, usePlayers } = result.current
-    
-    const userInfoResult = renderHook(() => useUserInfo(), {
-      wrapper: createWrapper,
-    })
-    
-    const playersResult = renderHook(() => usePlayers(), {
-      wrapper: createWrapper,
-    })
-
-    await waitFor(() => {
-      expect(userInfoResult.result.current.data).toBeUndefined()
-      expect(playersResult.result.current.data).toBeUndefined()
-    })
-
-    expect(mockApiInstance.getUserInfo).toHaveBeenCalled()
-    expect(mockApiInstance.getMLBPlayers).toHaveBeenCalled()
-  })
-
-  it('should handle token refresh errors by signing out', () => {
-    mockUseSession.mockReturnValue({
-      data: {
-        user: { name: 'Test User' },
-        expires: '2024-12-31',
-        error: 'RefreshAccessTokenError' as const,
-      },
-      status: 'authenticated',
-      update: jest.fn(),
-    })
-
-    const { result } = renderHook(() => useYahooFantasy(), {
-      wrapper: createWrapper,
-    })
-
-    // Should call signOut with redirect
-    expect(mockSignOut).toHaveBeenCalledWith({ redirect: true, callbackUrl: "/" })
-
-    // Should return hooks that return error states
-    const { useUserInfo, usePlayers, usePlayersComprehensive } = result.current
-    
-    const userInfoResult = renderHook(() => useUserInfo(), {
-      wrapper: createWrapper,
-    })
-    
-    const playersResult = renderHook(() => usePlayers(), {
-      wrapper: createWrapper,
-    })
-
-    const playersComprehensiveResult = renderHook(() => usePlayersComprehensive(), {
-      wrapper: createWrapper,
-    })
-
-    // Hooks should return error states (undefined, not null)
-    expect(userInfoResult.result.current.data).toBeUndefined()
-    expect(userInfoResult.result.current.error).toEqual(new Error('Session expired'))
-    expect(playersResult.result.current.data).toBeUndefined()
-    expect(playersResult.result.current.error).toEqual(new Error('Session expired'))
-    expect(playersComprehensiveResult.result.current.data).toBeUndefined()
-    expect(playersComprehensiveResult.result.current.error).toEqual(new Error('Session expired'))
-  })
-
-  it('should handle playerType parameter and create separate cache entries', async () => {
-    mockUseSession.mockReturnValue({
-      data: {
-        user: { name: 'Test User' },
-        expires: '2024-12-31',
-      },
-      status: 'authenticated',
-      update: jest.fn(),
-    })
-
-    mockApiInstance.getMLBPlayers.mockResolvedValue(mockPlayersSimple)
-
-    const { result } = renderHook(() => useYahooFantasy(), {
-      wrapper: createWrapper,
-    })
-
-    const { usePlayers } = result.current
-    
-    // Test different playerType calls
-    const battersResult = renderHook(() => 
-      usePlayers({ playerType: 'ALL_BATTERS' }), {
-      wrapper: createWrapper,
-    })
-
-    const pitchersResult = renderHook(() => 
-      usePlayers({ playerType: 'ALL_PITCHERS' }), {
-      wrapper: createWrapper,
-    })
-
-    await waitFor(() => {
-      expect(battersResult.result.current.data).toBeDefined()
-      expect(pitchersResult.result.current.data).toBeDefined()
-    })
-
-    // Should call API with different playerType parameters
-    expect(mockApiInstance.getMLBPlayers).toHaveBeenCalledWith({
-      start: 0,
-      count: 25,
-      playerType: 'ALL_BATTERS'
-    })
-    
-    expect(mockApiInstance.getMLBPlayers).toHaveBeenCalledWith({
-      start: 0,
-      count: 25,
-      playerType: 'ALL_PITCHERS'
-    })
-
-    // Should have been called twice (separate cache entries)
-    expect(mockApiInstance.getMLBPlayers).toHaveBeenCalledTimes(2)
-  })
-
-  describe('usePlayersComprehensive', () => {
-    beforeEach(() => {
-      mockUseSession.mockReturnValue({
-        data: {
-          user: { name: 'Test User' },
-          expires: '2024-12-31',
-        },
-        status: 'authenticated',
-        update: jest.fn(),
-      })
-    })
-
-    it('should fetch comprehensive player data when fetchAll is true', async () => {
-      mockApiInstance.getMLBPlayersComprehensive.mockResolvedValue(mockPlayersSimple)
-
-      const { result } = renderHook(() => useYahooFantasy(), {
-        wrapper: createWrapper,
-      })
-
-      const { usePlayersComprehensive } = result.current
-      const playersResult = renderHook(() => 
-        usePlayersComprehensive({ fetchAll: true, playerType: 'ALL_BATTERS' }), {
-        wrapper: createWrapper,
-      })
-
-      await waitFor(() => {
-        expect(playersResult.result.current.data).toBeDefined()
-      })
-
-      expect(mockApiInstance.getMLBPlayersComprehensive).toHaveBeenCalledWith({
-        playerType: 'ALL_BATTERS',
-        statType: 'season',
-        seasonYear: 'current'
-      })
-      expect(playersResult.result.current.data).toEqual(mockPlayersSimple)
-    })
-
-    it('should not fetch when fetchAll is false', () => {
-      const { result } = renderHook(() => useYahooFantasy(), {
-        wrapper: createWrapper,
-      })
-
-      const { usePlayersComprehensive } = result.current
-      const playersResult = renderHook(() => 
-        usePlayersComprehensive({ fetchAll: false }), {
-        wrapper: createWrapper,
-      })
-
-      expect(playersResult.result.current.data).toBeUndefined()
-      expect(mockApiInstance.getMLBPlayersComprehensive).not.toHaveBeenCalled()
-    })
-
-    it('should handle different player types correctly', async () => {
-      mockApiInstance.getMLBPlayersComprehensive.mockResolvedValue(mockPlayersSimple)
-
-      const { result } = renderHook(() => useYahooFantasy(), {
-        wrapper: createWrapper,
-      })
-
-      const { usePlayersComprehensive } = result.current
-      
-      // Test different playerType calls
-      const battersResult = renderHook(() => 
-        usePlayersComprehensive({ fetchAll: true, playerType: 'ALL_BATTERS' }), {
-        wrapper: createWrapper,
-      })
-
-      const pitchersResult = renderHook(() => 
-        usePlayersComprehensive({ fetchAll: true, playerType: 'ALL_PITCHERS' }), {
-        wrapper: createWrapper,
-      })
-
-      await waitFor(() => {
-        expect(battersResult.result.current.data).toBeDefined()
-        expect(pitchersResult.result.current.data).toBeDefined()
-      })
-
-      // Should call API with different playerType parameters
-      expect(mockApiInstance.getMLBPlayersComprehensive).toHaveBeenCalledWith({
-        playerType: 'ALL_BATTERS',
-        statType: 'season',
-        seasonYear: 'current'
-      })
-
-      expect(mockApiInstance.getMLBPlayersComprehensive).toHaveBeenCalledWith({
+      await waitFor(() => expect(result.current.data).toEqual(mockPlayersSimple))
+      expect(mockApi.getMLBPlayerPool).toHaveBeenCalledWith({
         playerType: 'ALL_PITCHERS',
-        statType: 'season',
-        seasonYear: 'current'
+        statType: 'lastweek',
+        seasonYear: 'last',
+        limit: PLAYER_POOL_LIMITS.ALL_PITCHERS,
       })
-
-      // Should have been called twice (separate cache entries)
-      expect(mockApiInstance.getMLBPlayersComprehensive).toHaveBeenCalledTimes(2)
+      expect(queryClient.getQueryData(['player-pool', 'ALL_PITCHERS', 'lastweek', 'last'])).toEqual(mockPlayersSimple)
     })
 
-    it('should handle API errors gracefully', async () => {
-      mockApiInstance.getMLBPlayersComprehensive.mockRejectedValue(new Error('API Error'))
+    it('should not fetch when disabled', () => {
+      const { result } = renderPool({ enabled: false })
 
-      const { result } = renderHook(() => useYahooFantasy(), {
-        wrapper: createWrapper,
-      })
+      expect(result.current.fetchStatus).toBe('idle')
+      expect(mockApi.getMLBPlayerPool).not.toHaveBeenCalled()
+    })
 
-      const { usePlayersComprehensive } = result.current
-      const playersResult = renderHook(() => 
-        usePlayersComprehensive({ fetchAll: true }), {
-        wrapper: createWrapper,
-      })
+    it('should surface a 4xx error without retrying', async () => {
+      const forbidden = new YahooApiError(403, 'yahoo_error')
+      mockApi.getMLBPlayerPool.mockRejectedValue(forbidden)
 
-      await waitFor(() => {
-        expect(playersResult.result.current.data).toBeUndefined()
-      })
+      const { result } = renderPool()
 
-      expect(mockApiInstance.getMLBPlayersComprehensive).toHaveBeenCalled()
+      await waitFor(() => expect(result.current.error).toBe(forbidden))
+      expect(mockApi.getMLBPlayerPool).toHaveBeenCalledTimes(1)
     })
   })
 
-}) 
+  describe('retry policy', () => {
+    it('should treat only 4xx YahooApiErrors as client errors', () => {
+      expect(isClientError(new YahooApiError(403, 'yahoo_error'))).toBe(true)
+      expect(isClientError(new YahooApiError(429, 'yahoo_error'))).toBe(true)
+      expect(isClientError(new YahooApiError(502, 'yahoo_error'))).toBe(false)
+      expect(isClientError(new YahooApiError(0, 'network_error'))).toBe(false)
+      expect(isClientError(new Error('parse failed'))).toBe(false)
+    })
+
+    it('should retry server and network errors at most twice', () => {
+      const serverError = new YahooApiError(502, 'yahoo_error')
+
+      expect(shouldRetry(0, serverError)).toBe(true)
+      expect(shouldRetry(1, serverError)).toBe(true)
+      expect(shouldRetry(2, serverError)).toBe(false)
+    })
+
+    it('should never retry client errors', () => {
+      expect(shouldRetry(0, new YahooApiError(401, 'session_expired'))).toBe(false)
+    })
+  })
+})

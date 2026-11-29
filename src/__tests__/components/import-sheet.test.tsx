@@ -338,6 +338,39 @@ describe('ImportSheet', () => {
     });
   });
 
+  describe('when player data failed to load', () => {
+    const poolErrorMessage =
+      "Player data couldn't load from Yahoo, so imported names can't be matched yet.";
+
+    it('explains the failure and disables choosing a file', () => {
+      render(<ImportSheet {...defaultProps} availablePlayers={[]} poolError />);
+
+      expect(screen.getByRole('alert')).toHaveTextContent(poolErrorMessage);
+      expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled();
+    });
+
+    it('ignores dropped files', () => {
+      render(<ImportSheet {...defaultProps} availablePlayers={[]} poolError />);
+
+      const dropZone = screen.getByText('Drag & drop CSV file here').parentElement!;
+      fireEvent.drop(dropZone, { dataTransfer: { files: [createMockFile('Mike Trout,LAA')], types: ['Files'] } });
+
+      expect(screen.getByText('Drag & drop CSV file here')).toBeInTheDocument();
+      expect(screen.queryByText(/players matched/)).not.toBeInTheDocument();
+    });
+
+    it('disables import even when a preview is showing', async () => {
+      render(<ImportSheet {...defaultProps} poolError />);
+
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await userEvent.upload(fileInput, createMockFile('Mike Trout,LAA'));
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Import 1 Player' })).toBeDisabled();
+      });
+    });
+  });
+
   describe('cancel and close', () => {
     it('calls onOpenChange when cancel is clicked', async () => {
       const onOpenChange = jest.fn();

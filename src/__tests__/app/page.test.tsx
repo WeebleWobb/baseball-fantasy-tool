@@ -2,16 +2,15 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Home from '@/app/page'
 import {
-  mockUseSession,
-  mockUseYahooFantasy,
+  mockUseUserInfo,
   mockSignIn,
   mockSignOut,
   setupAuthenticatedWithData,
   setupLoadingState,
   setupUnauthenticatedState,
   setupEmptyDataState,
-  createMockSessionAuthenticated,
-  createMockYahooFantasyHook,
+  setupErrorState,
+  createMockUserInfoResult,
 } from '@/__tests__/utils/test-mocks'
 
 // Alias for clearer test readability
@@ -24,7 +23,8 @@ jest.mock('next-auth/react', () => ({
 }))
 
 jest.mock('@/hooks/use-yahoo-fantasy', () => ({
-  useYahooFantasy: jest.fn(),
+  useUserInfo: jest.fn(),
+  usePlayerPool: jest.fn(),
 }))
 
 jest.mock('@/lib/season-state', () => ({
@@ -88,22 +88,32 @@ describe('Home Page', () => {
     renderWithProviders()
 
     expect(screen.getByText('No results.')).toBeInTheDocument()
+    expect(screen.queryByText("Couldn't load players from Yahoo.")).not.toBeInTheDocument()
+  })
+
+  it('should show the error state with a working retry when players fail to load', () => {
+    const { refetch } = setupErrorState()
+
+    renderWithProviders()
+
+    expect(screen.getByText("Couldn't load players from Yahoo.")).toBeInTheDocument()
+    expect(screen.queryByText('No results.')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
+
+    expect(refetch).toHaveBeenCalled()
   })
 
   it('should handle missing user data with fallbacks', () => {
-    mockUseSession.mockReturnValue(createMockSessionAuthenticated())
-    mockUseYahooFantasy.mockReturnValue(createMockYahooFantasyHook({
-      useUserInfo: jest.fn().mockReturnValue({
-        data: {
-          fantasy_content: {
-            users: [{
-              user: [{}, { profile: {} }]
-            }]
-          }
-        },
-        isLoading: false
-      }),
-      usePlayers: jest.fn().mockReturnValue({ data: [], isLoading: false })
+    setupEmptyDataState()
+    mockUseUserInfo.mockReturnValue(createMockUserInfoResult({
+      data: {
+        fantasy_content: {
+          users: [{
+            user: [{}, { profile: {} }]
+          }]
+        }
+      } as unknown as ReturnType<typeof createMockUserInfoResult>['data'],
     }))
 
     renderWithProviders()

@@ -54,6 +54,26 @@ describe('DataTable Integration', () => {
     expect(screen.getByText('No results.')).toBeInTheDocument() // Empty state
   })
 
+  describe('error state', () => {
+    it('should show the load error with a Try Again button instead of No results', () => {
+      const onRetry = jest.fn()
+      setup([], { error: new Error('Forbidden'), onRetry })
+
+      expect(screen.getByText("Couldn't load players from Yahoo.")).toBeInTheDocument()
+      expect(screen.queryByText('No results.')).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
+
+      expect(onRetry).toHaveBeenCalledTimes(1)
+    })
+
+    it('should show the loading skeleton rather than the error while retrying', () => {
+      setup([], { error: new Error('Forbidden'), onRetry: jest.fn(), isLoading: true })
+
+      expect(screen.queryByText("Couldn't load players from Yahoo.")).not.toBeInTheDocument()
+    })
+  })
+
   it('should handle malformed and missing data', () => {
     setup([mockMalformedPlayer, mockNoAtBatsPlayer])
 

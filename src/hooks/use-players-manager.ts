@@ -1,5 +1,5 @@
 import React from "react";
-import { useYahooFantasy } from "@/hooks/use-yahoo-fantasy";
+import { usePlayerPool, type PlayerPoolType } from "@/hooks/use-yahoo-fantasy";
 import { getColumns } from "@/components/players-table/columns";
 import { getStoredFilter, saveFilter } from "@/lib/filter-state";
 import {
@@ -79,8 +79,6 @@ interface UsePlayersManagerOptions {
 
 export function usePlayersManager(options: UsePlayersManagerOptions = {}) {
   const { forceSeason } = options;
-  const { usePlayersComprehensive } = useYahooFantasy();
-
   const [renderedCount, setRenderedCount] = React.useState(25);
   const [searchTerm, setSearchTerm] = React.useState("");
   const [activeFilter, setActiveFilter] = React.useState<PlayerFilterType>(() => {
@@ -93,17 +91,25 @@ export function usePlayersManager(options: UsePlayersManagerOptions = {}) {
   const effectiveSeason = forceSeason ?? season;
 
   const isPitcherFilter = ["ALL_PITCHERS", "SP", "RP"].includes(activeFilter);
-  const playerTypeForApi: PlayerFilterType = isPitcherFilter ? "ALL_PITCHERS" : "ALL_BATTERS";
+  const playerTypeForApi: PlayerPoolType = isPitcherFilter ? "ALL_PITCHERS" : "ALL_BATTERS";
 
   // Derive Yahoo API stat type from UI state (use effectiveSeason for API calls)
   const statType = React.useMemo(() => deriveStatType(effectiveSeason, timePeriod), [effectiveSeason, timePeriod]);
 
-  const { data: fullDataset, isLoading: isLoadingFullDataset } = usePlayersComprehensive({
+  const {
+    data: fullDataset,
+    isLoading: isLoadingPool,
+    isFetching,
+    error,
+    refetch,
+  } = usePlayerPool({
     playerType: playerTypeForApi,
-    fetchAll: true,
     statType,
     seasonYear: effectiveSeason === 'last' ? 'last' : 'current'
   });
+
+  // Show the loading state while "Try Again" refetches after an error
+  const isLoadingFullDataset = isLoadingPool || (error !== null && isFetching);
 
   const { filteredPlayers, totalFilteredCount, totalMatchingPlayers, isLoading } = React.useMemo(() =>
     processPlayersData(fullDataset, activeFilter, searchTerm, renderedCount, isLoadingFullDataset),
@@ -154,10 +160,16 @@ export function usePlayersManager(options: UsePlayersManagerOptions = {}) {
     saveTimePeriod(newPeriod);
   }, []);
 
+  const retry = React.useCallback(() => {
+    void refetch();
+  }, [refetch]);
+
   return {
     filteredPlayers,
     columns,
     isLoading,
+    error,
+    refetch: retry,
     totalFilteredCount,
     totalMatchingPlayers,
     hasMore,

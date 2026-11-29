@@ -19,6 +19,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll"
 import { FilterButtons } from "@/components/players-table/filter-buttons"
 import type { PlayerFilterType } from "@/types/hooks"
@@ -28,6 +29,9 @@ interface DataTableProps<TData extends RowData> {
   columns: ColumnDef<SortableTableFeatures, TData>[]
   data: TData[]
   isLoading?: boolean
+  /** Loading players failed; shows an error state in place of the rows */
+  error?: Error | null
+  onRetry?: () => void
   initialLoadCount?: number
   hasMore?: boolean
   onLoadMore?: () => void
@@ -41,6 +45,8 @@ export function DataTable<TData extends RowData>({
   columns,
   data,
   isLoading,
+  error,
+  onRetry,
   initialLoadCount = 25,
   hasMore = false,
   onLoadMore,
@@ -78,6 +84,24 @@ export function DataTable<TData extends RowData>({
           ))}
         </TableRow>
       ))
+    }
+
+    // Same full-height cell as the empty state so the fixed layout doesn't move
+    if (error) {
+      return (
+        <TableRow className="hover:bg-transparent">
+          <TableCell colSpan={columns.length} className="h-[calc(100vh-350px)] text-center">
+            <div role="alert" className="flex flex-col items-center gap-3">
+              <p>Couldn&apos;t load players from Yahoo.</p>
+              {onRetry && (
+                <Button variant="outline" size="sm" onClick={onRetry}>
+                  Try Again
+                </Button>
+              )}
+            </div>
+          </TableCell>
+        </TableRow>
+      )
     }
 
     const rows = table.getRowModel().rows
