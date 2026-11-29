@@ -57,7 +57,7 @@ export default tseslint.config(
   },
   {
     // Node.js files
-    files: ["server.js", "jest.config.js", "jest.setup.js"],
+    files: ["jest.config.js", "jest.setup.js"],
     languageOptions: {
       globals: {
         process: "readonly",
