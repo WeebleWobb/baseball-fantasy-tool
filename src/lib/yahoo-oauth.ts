@@ -23,8 +23,35 @@ export function isAccessTokenFresh(expiresAt: number | undefined, nowMs = Date.n
   return !!expiresAt && nowMs < (expiresAt - REFRESH_BUFFER_SECONDS) * 1000;
 }
 
-/** Exchange a refresh token for a new access token. Throws on any failure. */
+/**
+ * A failed refresh. `terminal` means Yahoo rejected the refresh token or client
+ * (a 4xx other than 429), so retrying can't help and the user must sign in again.
+ * Network errors, 429, 5xx, and unreadable responses are not terminal.
+ */
+export class YahooRefreshError extends Error {
+  constructor(message: string, readonly terminal: boolean) {
+    super(message);
+    this.name = 'YahooRefreshError';
+  }
+}
+
+function isTerminalStatus(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 429;
+}
+
+/** Exchange a refresh token for a new access token. Throws YahooRefreshError on any failure. */
 export async function refreshYahooAccessToken(refreshToken: string): Promise<RefreshedYahooTokens> {
+  try {
+    return await requestRefresh(refreshToken);
+  } catch (error) {
+    if (error instanceof YahooRefreshError) {
+      throw error;
+    }
+    throw new YahooRefreshError(error instanceof Error ? error.message : 'Token refresh failed', false);
+  }
+}
+
+async function requestRefresh(refreshToken: string): Promise<RefreshedYahooTokens> {
   const response = await fetch(YAHOO_TOKEN_URL, {
     method: 'POST',
     headers: {
@@ -37,11 +64,18 @@ export async function refreshYahooAccessToken(refreshToken: string): Promise<Ref
     }),
   });
 
+  if (!response.ok) {
+    const data: unknown = await response.json().catch(() => null);
+    const parsed = parseYahooTokenResponse(data);
+    const message = parsed.success ? `HTTP ${response.status}` : parsed.error.error_description || parsed.error.error;
+    throw new YahooRefreshError(message, isTerminalStatus(response.status));
+  }
+
   const data = await response.json();
   const result = parseYahooTokenResponse(data);
 
   if (!result.success) {
-    throw new Error(result.error.error_description || result.error.error);
+    throw new YahooRefreshError(result.error.error_description || result.error.error, false);
   }
 
   return {

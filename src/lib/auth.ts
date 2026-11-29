@@ -7,6 +7,7 @@ import { parseYahooTokenResponse, yahooIdTokenSchema } from "@/lib/schemas/auth"
 import { getEnv } from "@/lib/schemas/env";
 import {
   YAHOO_TOKEN_URL,
+  YahooRefreshError,
   isAccessTokenFresh,
   refreshYahooAccessToken,
   yahooBasicAuthHeader,
@@ -103,9 +104,12 @@ export const authOptions: NextAuthOptions = {
             error: undefined,
           };
         } catch (error) {
-          console.error("Error refreshing access token", error);
-          // The error property will be used client-side to handle the refresh token error
-          return { ...token, error: "RefreshAccessTokenError" as const };
+          if (error instanceof YahooRefreshError && error.terminal) {
+            // Yahoo rejected the refresh token; the client signs the user out
+            return { ...token, error: "RefreshAccessTokenError" as const };
+          }
+          // Transient failure (network, 429, 5xx): keep the current tokens so the next request retries
+          return token;
         }
       }
 

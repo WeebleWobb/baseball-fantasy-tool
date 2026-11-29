@@ -4,6 +4,7 @@
 import {
   isAccessTokenFresh,
   refreshYahooAccessToken,
+  YahooRefreshError,
   yahooBasicAuthHeader,
   YAHOO_TOKEN_URL,
 } from '@/lib/yahoo-oauth'
@@ -30,8 +31,8 @@ describe('yahoo-oauth', () => {
     })
   })
 
-  const respondWith = (body: unknown) =>
-    mockFetch.mockResolvedValue({ json: () => Promise.resolve(body) })
+  const respondWith = (body: unknown, status = 200) =>
+    mockFetch.mockResolvedValue({ ok: status < 400, status, json: () => Promise.resolve(body) })
 
   describe('yahooBasicAuthHeader', () => {
     it('should base64-encode client id and secret from env', () => {
@@ -100,19 +101,50 @@ describe('yahoo-oauth', () => {
       expect(result.refreshToken).toBeUndefined()
     })
 
-    it('should throw the Yahoo error description', async () => {
-      respondWith({ error: 'invalid_grant', error_description: 'Refresh token revoked' })
-      await expect(refreshYahooAccessToken('old-refresh')).rejects.toThrow('Refresh token revoked')
+    const expectRefreshError = async (message: string, terminal: boolean) => {
+      const error = await refreshYahooAccessToken('old-refresh').catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(YahooRefreshError)
+      expect(error).toMatchObject({ message, terminal })
+    }
+
+    it('should throw a terminal error with the Yahoo description when the grant is rejected', async () => {
+      respondWith({ error: 'invalid_grant', error_description: 'Refresh token revoked' }, 400)
+      await expectRefreshError('Refresh token revoked', true)
     })
 
-    it('should throw the Yahoo error code when no description is given', async () => {
-      respondWith({ error: 'invalid_grant' })
-      await expect(refreshYahooAccessToken('old-refresh')).rejects.toThrow('invalid_grant')
+    it('should throw a terminal error with the Yahoo code when no description is given', async () => {
+      respondWith({ error: 'invalid_grant' }, 401)
+      await expectRefreshError('invalid_grant', true)
     })
 
-    it('should throw on network failure', async () => {
+    it('should throw a terminal error for a 4xx with an unreadable body', async () => {
+      mockFetch.mockResolvedValue({ ok: false, status: 400, json: () => Promise.reject(new Error('not json')) })
+      await expectRefreshError('Unexpected response format from Yahoo OAuth: null', true)
+    })
+
+    it('should throw a terminal error with the status for a 4xx without an error body', async () => {
+      respondWith({ access_token: 'x', expires_in: 1 }, 403)
+      await expectRefreshError('HTTP 403', true)
+    })
+
+    it.each([429, 500, 503])('should throw a retryable error for HTTP %i', async (status) => {
+      respondWith({ error: 'temporarily_unavailable' }, status)
+      await expectRefreshError('temporarily_unavailable', false)
+    })
+
+    it('should throw a retryable error when a 200 response has no tokens', async () => {
+      respondWith({ unexpected: true })
+      await expectRefreshError('Unexpected response format from Yahoo OAuth: {"unexpected":true}', false)
+    })
+
+    it('should throw a retryable error on network failure', async () => {
       mockFetch.mockRejectedValue(new Error('Network down'))
-      await expect(refreshYahooAccessToken('old-refresh')).rejects.toThrow('Network down')
+      await expectRefreshError('Network down', false)
+    })
+
+    it('should throw a retryable error when something other than an Error is thrown', async () => {
+      mockFetch.mockRejectedValue('boom')
+      await expectRefreshError('Token refresh failed', false)
     })
   })
 })
