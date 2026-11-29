@@ -27,7 +27,7 @@ const customJestConfig = {
     '!src/lib/utils.ts',
     '!src/lib/constants.ts',
     '!src/lib/auth.ts',
-    '!src/lib/schemas/dev-logger.ts',
+    '!src/lib/dev-logger.ts',
     '!src/components/ui/**',
   ],
   testMatch: [

@@ -13,6 +13,3 @@ export * from './auth';
 
 // Environment validation
 export { validateEnv, getEnv, type Env } from './env';
-
-// Dev utilities
-export { logResponse, getResponseLog, clearResponseLog, getLogsByEndpoint } from './dev-logger';

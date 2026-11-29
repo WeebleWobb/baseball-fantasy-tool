@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getResponseLog, clearResponseLog, getLogsByEndpoint } from '@/lib/schemas/dev-logger';
+import { getResponseLog, clearResponseLog, getLogsByEndpoint } from '@/lib/dev-logger';
 
 /**
  * Development-only endpoint to view captured Yahoo API responses
