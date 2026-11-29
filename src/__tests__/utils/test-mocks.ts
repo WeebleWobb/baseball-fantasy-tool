@@ -1,5 +1,5 @@
 import { useSession, signIn, signOut } from 'next-auth/react'
-import { useYahooFantasy } from '@/hooks/use-yahoo-fantasy'
+import { useUserInfo, usePlayerPool } from '@/hooks/use-yahoo-fantasy'
 import { useDraftList } from '@/hooks/use-draft-list'
 import { usePlayersManager } from '@/hooks/use-players-manager'
 import { useInfiniteScroll } from '@/hooks/use-infinite-scroll'
@@ -17,7 +17,8 @@ import type { PlayerWithRank } from '@/types/yahoo-fantasy'
 // TYPED MOCK REFERENCES
 // =============================================================================
 export const mockUseSession = useSession as jest.MockedFunction<typeof useSession>
-export const mockUseYahooFantasy = useYahooFantasy as jest.MockedFunction<typeof useYahooFantasy>
+export const mockUseUserInfo = useUserInfo as jest.MockedFunction<typeof useUserInfo>
+export const mockUsePlayerPool = usePlayerPool as jest.MockedFunction<typeof usePlayerPool>
 export const mockSignIn = signIn as jest.MockedFunction<typeof signIn>
 export const mockSignOut = signOut as jest.MockedFunction<typeof signOut>
 export const mockUseDraftList = useDraftList as jest.MockedFunction<typeof useDraftList>
@@ -28,28 +29,30 @@ export const mockUseInfiniteScroll = useInfiniteScroll as jest.MockedFunction<ty
 // MOCK IMPLEMENTATIONS - Default mock behaviors
 // =============================================================================
 
+type UserInfoResult = ReturnType<typeof useUserInfo>
+type PlayerPoolResult = ReturnType<typeof usePlayerPool>
+
 /**
- * Default mock implementation for useYahooFantasy hook
- * Provides sensible defaults for all hook methods
+ * useUserInfo result; override data, isLoading, or error
  */
-export const createMockYahooFantasyHook = (overrides: Partial<ReturnType<typeof useYahooFantasy>> = {}) => ({
-  useUserInfo: jest.fn().mockReturnValue({
-    data: mockUserInfo,
-    isLoading: false,
-    error: null
-  }),
-  usePlayers: jest.fn().mockReturnValue({
-    data: mockPlayersWithRank,
-    isLoading: false,
-    error: null
-  }),
-  usePlayersComprehensive: jest.fn().mockReturnValue({
-    data: mockPlayersWithRank,
-    isLoading: false,
-    error: null
-  }),
-  ...overrides
-})
+export const createMockUserInfoResult = (overrides: Partial<UserInfoResult> = {}) => ({
+  data: mockUserInfo,
+  isLoading: false,
+  error: null,
+  ...overrides,
+}) as unknown as UserInfoResult
+
+/**
+ * usePlayerPool result; override data, isLoading, error, isFetching, or refetch
+ */
+export const createMockPlayerPoolResult = (overrides: Partial<PlayerPoolResult> = {}) => ({
+  data: mockPlayersWithRank,
+  isLoading: false,
+  isFetching: false,
+  error: null,
+  refetch: jest.fn(),
+  ...overrides,
+}) as unknown as PlayerPoolResult
 
 /**
  * Default mock implementation for useSession hook - Authenticated state
@@ -90,7 +93,8 @@ export const createMockSessionUnauthenticated = () => ({
  */
 export const setupAuthenticatedWithData = () => {
   mockUseSession.mockReturnValue(createMockSessionAuthenticated())
-  mockUseYahooFantasy.mockReturnValue(createMockYahooFantasyHook())
+  mockUseUserInfo.mockReturnValue(createMockUserInfoResult())
+  mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult())
 }
 
 /**
@@ -98,11 +102,8 @@ export const setupAuthenticatedWithData = () => {
  */
 export const setupLoadingState = () => {
   mockUseSession.mockReturnValue(createMockSessionLoading())
-  mockUseYahooFantasy.mockReturnValue(createMockYahooFantasyHook({
-    useUserInfo: jest.fn().mockReturnValue({ data: undefined, isLoading: true }),
-    usePlayers: jest.fn().mockReturnValue({ data: undefined, isLoading: true }),
-    usePlayersComprehensive: jest.fn().mockReturnValue({ data: undefined, isLoading: true })
-  }))
+  mockUseUserInfo.mockReturnValue(createMockUserInfoResult({ data: undefined, isLoading: true }))
+  mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult({ data: undefined, isLoading: true }))
 }
 
 /**
@@ -110,7 +111,8 @@ export const setupLoadingState = () => {
  */
 export const setupUnauthenticatedState = () => {
   mockUseSession.mockReturnValue(createMockSessionUnauthenticated())
-  mockUseYahooFantasy.mockReturnValue(createMockYahooFantasyHook())
+  mockUseUserInfo.mockReturnValue(createMockUserInfoResult())
+  mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult())
 }
 
 /**
@@ -118,20 +120,19 @@ export const setupUnauthenticatedState = () => {
  */
 export const setupEmptyDataState = () => {
   mockUseSession.mockReturnValue(createMockSessionAuthenticated())
-  mockUseYahooFantasy.mockReturnValue(createMockYahooFantasyHook({
-    usePlayers: jest.fn().mockReturnValue({ data: [], isLoading: false }),
-    usePlayersComprehensive: jest.fn().mockReturnValue({ data: [], isLoading: false })
-  }))
+  mockUseUserInfo.mockReturnValue(createMockUserInfoResult())
+  mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult({ data: [] }))
 }
 
 /**
- * Setup mocks for error state
+ * Setup mocks for a failed player pool (e.g. Yahoo 403)
  */
 export const setupErrorState = (error = new Error('Test error')) => {
   mockUseSession.mockReturnValue(createMockSessionAuthenticated())
-  mockUseYahooFantasy.mockReturnValue(createMockYahooFantasyHook({
-    usePlayers: jest.fn().mockReturnValue({ data: undefined, isLoading: false, error })
-  }))
+  mockUseUserInfo.mockReturnValue(createMockUserInfoResult())
+  const refetch = jest.fn()
+  mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult({ data: undefined, error, refetch } as Partial<PlayerPoolResult>))
+  return { refetch }
 }
 
 // =============================================================================
@@ -210,6 +211,8 @@ export const setupPlayersManagerMock = (
     filteredPlayers: players,
     columns: [],
     isLoading: false,
+    error: null,
+    refetch: jest.fn(),
     totalFilteredCount: players.length,
     totalMatchingPlayers: players.length,
     hasMore: false,

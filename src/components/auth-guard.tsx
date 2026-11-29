@@ -1,8 +1,9 @@
 'use client';
 
-import { useSession, signIn } from "next-auth/react";
+import { useEffect, useRef } from "react";
+import { useSession, signIn, signOut } from "next-auth/react";
 import { Button } from "@/components/ui/button";
-import { useYahooFantasy } from "@/hooks/use-yahoo-fantasy";
+import { useUserInfo } from "@/hooks/use-yahoo-fantasy";
 import { APP_NAME } from "@/lib/constants";
 
 interface AuthGuardProps {
@@ -11,14 +12,23 @@ interface AuthGuardProps {
 
 export function AuthGuard({ children }: AuthGuardProps) {
   const { data: session, status } = useSession();
-  const { useUserInfo } = useYahooFantasy();
   const { isLoading: isLoadingUserInfo } = useUserInfo();
+  const refreshFailed = session?.error === 'RefreshAccessTokenError';
+  const signingOut = useRef(false);
+
+  // The refresh token is dead: sign out once, from an effect rather than during render
+  useEffect(() => {
+    if (refreshFailed && !signingOut.current) {
+      signingOut.current = true;
+      void signOut({ callbackUrl: '/' });
+    }
+  }, [refreshFailed]);
 
   const handleSignIn = () => {
     signIn('yahoo', { callbackUrl: '/' });
   };
 
-  if (status === "loading" || isLoadingUserInfo) {
+  if (status === "loading" || isLoadingUserInfo || refreshFailed) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="animate-pulse">Loading...</div>

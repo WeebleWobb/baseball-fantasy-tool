@@ -1,4 +1,4 @@
-import { YahooFantasyAPI } from '@/lib/yahoo-fantasy'
+import { YahooFantasyAPI, YahooApiError } from '@/lib/yahoo-fantasy'
 import { 
   mockGameResponse, 
   mockPlayersResponse, 
@@ -10,10 +10,13 @@ import {
   createMockPlayerData 
 } from '@/__tests__/utils/test-helpers'
 import { BATTING_STAT_IDS } from '@/lib/constants'
-import axios from 'axios'
+import axios, { AxiosError, type AxiosResponse } from 'axios'
 
-// Simple inline mock
-jest.mock('axios')
+// Mock axios.get only; keep the real AxiosError for instanceof checks
+jest.mock('axios', () => {
+  const actual = jest.requireActual('axios')
+  return { __esModule: true, ...actual, default: { ...actual.default, get: jest.fn() } }
+})
 const mockedAxios = axios as jest.Mocked<typeof axios>
 
 describe('YahooFantasyAPI', () => {
@@ -147,12 +150,12 @@ describe('YahooFantasyAPI', () => {
     })
 
     it('should handle API failures and empty responses gracefully', async () => {
-      // Test API error - getMLBPlayers throws on error (unlike getMLBPlayersComprehensive)
+      // Test API error - getMLBPlayers throws on error 
       mockedAxios.get.mockReset()
       const freshApi = new YahooFantasyAPI()
       mockedAxios.get.mockRejectedValue(new Error('Network Error'))
 
-      await expect(freshApi.getMLBPlayers()).rejects.toThrow('Network Error')
+      await expect(freshApi.getMLBPlayers()).rejects.toMatchObject({ code: 'network_error' })
 
       // Test empty response - should return empty array
       mockedAxios.get.mockReset()
@@ -188,107 +191,121 @@ describe('YahooFantasyAPI', () => {
     })
   })
 
-  describe('getMLBPlayersComprehensive', () => {
-    it('should fetch and combine multiple batches of players', async () => {
-      // Create multiple batches of player data
-      const batch1 = createMockPlayersResponse(25, Array.from({ length: 25 }, (_, i) => 
-        createMockPlayerData({
-          player_key: `431.p.${1000 + i}`,
-          name: { full: `Player ${i + 1}`, first: `Player`, last: `${i + 1}` }
-        })
-      ))
-      
-      const batch2 = createMockPlayersResponse(20, Array.from({ length: 20 }, (_, i) => 
-        createMockPlayerData({
-          player_key: `431.p.${2000 + i}`,
-          name: { full: `Player ${i + 26}`, first: `Player`, last: `${i + 26}` }
-        })
-      ))
+  describe('request errors', () => {
+    const axiosError = (status: number, data: unknown) =>
+      new AxiosError('Request failed', 'ERR_BAD_RESPONSE', undefined, undefined, {
+        status,
+        data,
+      } as AxiosResponse)
 
-      // Mock API calls: game key + two batches + empty (signals end)
-      mockedAxios.get
-        .mockResolvedValueOnce({ data: mockGameResponse }) // Game key request
-        .mockResolvedValueOnce({ data: batch1 }) // First batch: 25 players
-        .mockResolvedValueOnce({ data: batch2 }) // Second batch: 20 players (partial = end)
+    it('should throw YahooApiError with the proxy status and code', async () => {
+      mockedAxios.get.mockRejectedValue(axiosError(403, { error: 'yahoo_error' }))
 
-      const players = await api.getMLBPlayersComprehensive({ maxPlayers: 100 })
+      const error = await api.getUserInfo().catch((e: unknown) => e)
 
-      // Should combine both batches
-      expect(players).toHaveLength(45) // 25 + 20
-      expect(players[0].name.full).toBe('Player 1')
-      expect(players[24].name.full).toBe('Player 25')
-      expect(players[25].name.full).toBe('Player 26') // First player from second batch
-      expect(players[44].name.full).toBe('Player 45') // Last player from second batch
+      expect(error).toBeInstanceOf(YahooApiError)
+      expect(error).toMatchObject({ status: 403, code: 'yahoo_error' })
     })
 
-    it('should respect maxPlayers parameter', async () => {
-      const largeBatch = createMockPlayersResponse(25, Array.from({ length: 25 }, (_, i) => 
-        createMockPlayerData({
-          player_key: `431.p.${i}`,
-          name: { full: `Player ${i + 1}`, first: `Player`, last: `${i + 1}` }
-        })
-      ))
+    it('should report network_error with status 0 when there is no response', async () => {
+      mockedAxios.get.mockRejectedValue(new AxiosError('Network Error', 'ERR_NETWORK'))
 
-      // Mock to return the same batch multiple times
-      mockedAxios.get
-        .mockResolvedValueOnce({ data: mockGameResponse }) // Game key
-        .mockResolvedValueOnce({ data: largeBatch }) // First batch: 25 players
-        .mockResolvedValueOnce({ data: largeBatch }) // Second batch: 25 players (would be 50 total)
-
-      const players = await api.getMLBPlayersComprehensive({ maxPlayers: 30 })
-
-      // Should stop after hitting maxPlayers limit
-      expect(players.length).toBeGreaterThanOrEqual(25) // At least first batch
-      expect(players.length).toBeLessThanOrEqual(50) // But not unlimited
+      await expect(api.getUserInfo()).rejects.toMatchObject({ status: 0, code: 'network_error' })
     })
 
-    it('should pass playerType parameter to underlying API calls', async () => {
-      const pitcherBatch = createMockPlayersResponse(5, Array.from({ length: 5 }, (_, i) => 
-        createMockPlayerData({
-          player_key: `431.p.${i}`,
-          name: { full: `Pitcher ${i + 1}`, first: `Pitcher`, last: `${i + 1}` },
-          display_position: 'P'
-        })
-      ))
+    it('should report network_error when the error body has no code', async () => {
+      mockedAxios.get.mockRejectedValue(axiosError(502, 'Bad Gateway'))
 
-      mockedAxios.get
-        .mockResolvedValueOnce({ data: mockGameResponse }) // Game key
-        .mockResolvedValueOnce({ data: pitcherBatch }) // Pitcher data
-        .mockResolvedValueOnce({ data: createEmptyPlayersResponse() }) // Empty signals end
-
-      const players = await api.getMLBPlayersComprehensive({ playerType: 'ALL_PITCHERS' })
-
-      expect(players).toHaveLength(5)
-      // Verify the API was called with pitcher position parameter
-      expect(mockedAxios.get).toHaveBeenCalledWith('/api/yahoo', {
-        params: expect.objectContaining({
-          endpoint: expect.stringContaining('position=P')
-        })
-      })
-    })
-
-    it('should throw API errors after retries exhausted', async () => {
-      mockedAxios.get.mockRejectedValue(new Error('Network error'))
-
-      await expect(api.getMLBPlayersComprehensive()).rejects.toThrow('Network error')
-    })
-
-    it('should stop when receiving empty response', async () => {
-      const singleBatch = createMockPlayersResponse(15, Array.from({ length: 15 }, (_, i) => 
-        createMockPlayerData({
-          player_key: `431.p.${i}`,
-          name: { full: `Player ${i + 1}`, first: `Player`, last: `${i + 1}` }
-        })
-      ))
-
-      mockedAxios.get
-        .mockResolvedValueOnce({ data: mockGameResponse }) // Game key
-        .mockResolvedValueOnce({ data: singleBatch }) // 15 players (less than batch size)
-
-      const players = await api.getMLBPlayersComprehensive()
-
-      expect(players).toHaveLength(15)
-      // Should stop because batch was smaller than 25 (the batch size)
+      await expect(api.getUserInfo()).rejects.toMatchObject({ status: 502, code: 'network_error' })
     })
   })
-}) 
+
+  describe('getMLBPlayerPool', () => {
+    const page = (size: number, offset = 0) =>
+      createMockPlayersResponse(size, Array.from({ length: size }, (_, i) =>
+        createMockPlayerData({
+          player_key: `431.p.${offset + i}`,
+          name: { full: `Player ${offset + i + 1}`, first: 'Player', last: `${offset + i + 1}` }
+        })
+      ))
+
+    const playerEndpoints = () =>
+      mockedAxios.get.mock.calls
+        .map(([, config]) => (config as { params: { endpoint: string } }).params.endpoint)
+        .filter((endpoint) => endpoint.includes('/players;'))
+
+    it('should stop at the limit and request only the remainder on the last page', async () => {
+      mockedAxios.get
+        .mockResolvedValueOnce({ data: mockGameResponse })
+        .mockResolvedValueOnce({ data: page(25) })
+        .mockResolvedValueOnce({ data: page(25, 25) })
+        .mockResolvedValueOnce({ data: page(10, 50) })
+
+      const players = await api.getMLBPlayerPool({ limit: 60 })
+
+      expect(players).toHaveLength(60)
+      expect(players[59].name.full).toBe('Player 60')
+      const endpoints = playerEndpoints()
+      expect(endpoints).toHaveLength(3)
+      expect(endpoints[0]).toContain('start=0;count=25;sort=AR')
+      expect(endpoints[1]).toContain('start=25;count=25;sort=AR')
+      expect(endpoints[2]).toContain('start=50;count=10;sort=AR')
+    })
+
+    it('should stop on a short page', async () => {
+      mockedAxios.get
+        .mockResolvedValueOnce({ data: mockGameResponse })
+        .mockResolvedValueOnce({ data: page(25) })
+        .mockResolvedValueOnce({ data: page(20, 25) })
+
+      const players = await api.getMLBPlayerPool({ limit: 500 })
+
+      expect(players).toHaveLength(45)
+      expect(playerEndpoints()).toHaveLength(2)
+    })
+
+    it('should stop on an empty page', async () => {
+      mockedAxios.get
+        .mockResolvedValueOnce({ data: mockGameResponse })
+        .mockResolvedValueOnce({ data: page(25) })
+        .mockResolvedValueOnce({ data: createEmptyPlayersResponse() })
+
+      const players = await api.getMLBPlayerPool({ limit: 500 })
+
+      expect(players).toHaveLength(25)
+      expect(playerEndpoints()).toHaveLength(2)
+    })
+
+    it('should pass player type, stat type, and season to each page', async () => {
+      mockedAxios.get
+        .mockResolvedValueOnce({ data: mockGameResponse })
+        .mockResolvedValueOnce({ data: page(5) })
+
+      await api.getMLBPlayerPool({ playerType: 'ALL_PITCHERS', statType: 'lastweek', seasonYear: 'last', limit: 400 })
+
+      const lastYear = (new Date().getFullYear() - 1).toString()
+      expect(mockedAxios.get).toHaveBeenCalledWith('/api/yahoo', {
+        params: { endpoint: `/games;game_codes=mlb;seasons=${lastYear}` }
+      })
+      expect(playerEndpoints()[0]).toMatch(/position=P\/stats;type=lastweek$/)
+    })
+
+    it('should propagate a 403 as YahooApiError without retrying', async () => {
+      mockedAxios.get
+        .mockResolvedValueOnce({ data: mockGameResponse })
+        .mockRejectedValueOnce(
+          new AxiosError('Forbidden', 'ERR_BAD_REQUEST', undefined, undefined, {
+            status: 403,
+            data: { error: 'yahoo_error' },
+          } as AxiosResponse)
+        )
+
+      await expect(api.getMLBPlayerPool({ limit: 500 })).rejects.toMatchObject({
+        name: 'YahooApiError',
+        status: 403,
+        code: 'yahoo_error',
+      })
+      expect(playerEndpoints()).toHaveLength(1)
+    })
+  })
+})

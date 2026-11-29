@@ -29,7 +29,8 @@ jest.mock('next-auth/react', () => ({
 }))
 
 jest.mock('@/hooks/use-yahoo-fantasy', () => ({
-  useYahooFantasy: jest.fn(),
+  useUserInfo: jest.fn(),
+  usePlayerPool: jest.fn(),
 }))
 
 const mockGetStoredFilter = getStoredFilter as jest.MockedFunction<typeof getStoredFilter>
