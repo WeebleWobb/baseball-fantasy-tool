@@ -51,4 +51,3 @@ export const usersResponseSchema = z.object({
 });
 
 export type UsersResponse = z.infer<typeof usersResponseSchema>;
-export type UserProfile = z.infer<typeof userProfileSchema>;

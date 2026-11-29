@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { getEnv } from '@/lib/schemas/env';
-import { logResponse } from '@/lib/schemas/dev-logger';
+import { logResponse } from '@/lib/dev-logger';
 import { isAllowedYahooEndpoint } from '@/lib/yahoo-endpoints';
 
 const YAHOO_FANTASY_BASE_URL = 'https://fantasysports.yahooapis.com/fantasy/v2';
