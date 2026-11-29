@@ -2,14 +2,13 @@
 
 import * as React from "react"
 import {
-  ColumnDef,
   flexRender,
-  getCoreRowModel,
-  getSortedRowModel,
-  useReactTable,
-  SortingState,
-  Cell,
+  useTable,
+  type ColumnDef,
+  type RowData,
+  type SortingState,
 } from "@tanstack/react-table"
+import { sortableTableFeatures, type SortableTableFeatures } from "@/lib/table-features"
 
 import {
   Table,
@@ -25,8 +24,8 @@ import { FilterButtons } from "@/components/players-table/filter-buttons"
 import type { PlayerFilterType } from "@/types/hooks"
 import { cn } from "@/lib/utils"
 
-interface DataTableProps<TData, TValue> {
-  columns: ColumnDef<TData, TValue>[]
+interface DataTableProps<TData extends RowData> {
+  columns: ColumnDef<SortableTableFeatures, TData>[]
   data: TData[]
   isLoading?: boolean
   initialLoadCount?: number
@@ -38,7 +37,7 @@ interface DataTableProps<TData, TValue> {
   onSearchChange?: (searchTerm: string) => void
 }
 
-export function DataTable<TData, TValue>({
+export function DataTable<TData extends RowData>({
   columns,
   data,
   isLoading,
@@ -49,7 +48,7 @@ export function DataTable<TData, TValue>({
   onFilterChange,
   searchTerm = "",
   onSearchChange,
-}: DataTableProps<TData, TValue>) {
+}: DataTableProps<TData>) {
   const [sorting, setSorting] = React.useState<SortingState>([])
 
   useInfiniteScroll({
@@ -58,11 +57,10 @@ export function DataTable<TData, TValue>({
     dataLength: data.length,
   })
 
-  const table = useReactTable({
+  const table = useTable({
+    features: sortableTableFeatures,
     data,
     columns,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
     onSortingChange: setSorting,
     state: {
       sorting,
@@ -95,8 +93,8 @@ export function DataTable<TData, TValue>({
     }
 
     return rows.map((row) => (
-      <TableRow key={row.id} data-state={row.getIsSelected() && "selected"}>
-        {row.getVisibleCells().map((cell: Cell<TData, TValue>) => {
+      <TableRow key={row.id}>
+        {row.getAllCells().map((cell) => {
           const isRankColumn = cell.column.id === 'rank'
           const isNameColumn = cell.column.id === 'name_full'
 

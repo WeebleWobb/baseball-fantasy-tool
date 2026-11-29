@@ -8,7 +8,7 @@ This file holds only what can't be learned from the code: commands, gotchas, and
 
 - Dev: `npm run dev` (HTTPS via `server.js`; Yahoo OAuth requires `localhost-key.pem` and `localhost.pem` in the root)
 - Check work: `npm run lint` · `npm run type-check` · `npm test` · `npm run build`
-- One test file: `npx jest src/__tests__/path/to/file.test.tsx`
+- One test file: `npm test -- src/__tests__/path/to/file.test.tsx`. Run Jest through the npm scripts, not bare `npx jest`: they enable Node's VM modules so Jest can load ESM-only packages (TanStack Table, marked).
 - Coverage: `npm run test:coverage`. Codecov requires 85% patch coverage, so new code ships with tests.
 
 ## Gotchas
