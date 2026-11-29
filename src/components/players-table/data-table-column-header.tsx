@@ -1,17 +1,18 @@
 "use client"
 
-import { Column } from "@tanstack/react-table"
+import type { Column, RowData } from "@tanstack/react-table"
 import { ArrowUp, ArrowDown, ChevronsUpDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import type { SortableTableFeatures } from "@/lib/table-features"
 
-interface DataTableColumnHeaderProps<TData, TValue>
+interface DataTableColumnHeaderProps<TData extends RowData, TValue>
   extends React.HTMLAttributes<HTMLDivElement> {
-  column: Column<TData, TValue>
+  column: Column<SortableTableFeatures, TData, TValue>
   title: string
 }
 
-export function DataTableColumnHeader<TData, TValue>({
+export function DataTableColumnHeader<TData extends RowData, TValue>({
   column,
   title,
   className,
@@ -37,4 +38,4 @@ export function DataTableColumnHeader<TData, TValue>({
         )}
       </Button>
   )
-} 
+}

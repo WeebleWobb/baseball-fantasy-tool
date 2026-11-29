@@ -2,12 +2,8 @@
 
 import React from 'react';
 import { UserPlus } from 'lucide-react';
-import {
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type ColumnDef,
-} from '@tanstack/react-table';
+import { flexRender, useTable, type ColumnDef } from '@tanstack/react-table';
+import { basicTableFeatures, type BasicTableFeatures } from '@/lib/table-features';
 import {
   Table,
   TableBody,
@@ -93,7 +89,7 @@ export function AvailablePlayersPanel({
     </div>
   );
 
-  const columns = React.useMemo<ColumnDef<PlayerWithRank>[]>(
+  const columns = React.useMemo<ColumnDef<BasicTableFeatures, PlayerWithRank>[]>(
     () => [
       {
         id: 'rank',
@@ -156,10 +152,10 @@ export function AvailablePlayersPanel({
     [isPlayerDrafted, onAddPlayer]
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: basicTableFeatures,
     data: displayedPlayers,
     columns,
-    getCoreRowModel: getCoreRowModel(),
   });
 
   const filterLabel = FILTER_LABELS[activeFilter] || activeFilter;
@@ -211,7 +207,7 @@ export function AvailablePlayersPanel({
           ) : (
             table.getRowModel().rows.map((row) => (
               <TableRow key={row.id}>
-                {row.getVisibleCells().map((cell) => (
+                {row.getAllCells().map((cell) => (
                   <TableCell key={cell.id}>
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>

@@ -1,6 +1,7 @@
 "use client"
 
-import { ColumnDef } from "@tanstack/react-table"
+import type { ColumnDef } from "@tanstack/react-table"
+import type { SortableTableFeatures } from "@/lib/table-features"
 import { PlayerWithRank } from "@/types/yahoo-fantasy"
 import { DataTableColumnHeader } from "@/components/players-table/data-table-column-header"
 import { BATTING_STAT_IDS, PITCHING_STAT_IDS } from "@/lib/constants"
@@ -8,7 +9,7 @@ import { PlayerStatsCell } from "@/components/players-table/player-stats-cell"
 import type { PlayerFilterType } from "@/types/hooks"
 
 // Common columns for both batters and pitchers
-const commonColumns: ColumnDef<PlayerWithRank>[] = [
+const commonColumns: ColumnDef<SortableTableFeatures, PlayerWithRank>[] = [
   {
     id: "rank",
     header: ({ column }) => (
@@ -39,7 +40,7 @@ const commonColumns: ColumnDef<PlayerWithRank>[] = [
 ];
 
 // Batter-specific columns
-const batterColumns: ColumnDef<PlayerWithRank>[] = [
+const batterColumns: ColumnDef<SortableTableFeatures, PlayerWithRank>[] = [
   {
     id: "batting_avg",
     header: ({ column }) => (
@@ -139,7 +140,7 @@ const batterColumns: ColumnDef<PlayerWithRank>[] = [
 ];
 
 // Pitcher-specific columns (in specified order: IP, WHIP, ERA, W, SV, OUT, H, ER, BB, HBP, K, BS)
-const pitcherColumns: ColumnDef<PlayerWithRank>[] = [
+const pitcherColumns: ColumnDef<SortableTableFeatures, PlayerWithRank>[] = [
   {
     id: "innings_pitched",
     header: ({ column }) => (
@@ -263,7 +264,7 @@ const pitcherColumns: ColumnDef<PlayerWithRank>[] = [
 ];
 
 // Function to get columns based on filter type
-export function getColumns(filterType: PlayerFilterType): ColumnDef<PlayerWithRank>[] {
+export function getColumns(filterType: PlayerFilterType): ColumnDef<SortableTableFeatures, PlayerWithRank>[] {
   // Determine if this is a pitcher filter
   const isPitcherFilter = filterType === 'ALL_PITCHERS' || filterType === 'SP' || filterType === 'RP';
   

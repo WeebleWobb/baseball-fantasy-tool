@@ -2,12 +2,7 @@
 
 import React from 'react';
 import { ArrowUp, ArrowDown, UserMinus, GripVertical } from 'lucide-react';
-import {
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type ColumnDef,
-} from '@tanstack/react-table';
+import { flexRender, useTable, type ColumnDef, type Row } from '@tanstack/react-table';
 import {
   DndContext,
   closestCenter,
@@ -42,6 +37,7 @@ import { PanelCard } from './panel-card';
 import { ExportDropdown } from './export-dropdown';
 import { RankMovePopover } from './rank-move-popover';
 import { FILTER_LABELS } from '@/lib/constants';
+import { basicTableFeatures, type BasicTableFeatures } from '@/lib/table-features';
 import { playerMatchesFilter } from '@/lib/utils';
 import type { StoredDraftPlayer } from '@/types/draft-list';
 import type { PlayerFilterType } from '@/types/hooks';
@@ -54,7 +50,7 @@ interface DraftListPanelProps {
 }
 
 interface SortableRowProps {
-  row: import('@tanstack/react-table').Row<StoredDraftPlayer>;
+  row: Row<BasicTableFeatures, StoredDraftPlayer>;
   children: React.ReactNode;
 }
 
@@ -146,7 +142,7 @@ export function DraftListPanel({
     });
   }, [draftList, searchTerm, activeFilter]);
 
-  const columns = React.useMemo<ColumnDef<StoredDraftPlayer>[]>(
+  const columns = React.useMemo<ColumnDef<BasicTableFeatures, StoredDraftPlayer>[]>(
     () => [
       {
         id: 'rank',
@@ -264,10 +260,10 @@ export function DraftListPanel({
     [draftList, onMovePlayer, onRemovePlayer, onReorderPlayer]
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: basicTableFeatures,
     data: filteredDraftList,
     columns,
-    getCoreRowModel: getCoreRowModel(),
   });
 
   const filterLabel = FILTER_LABELS[activeFilter] || activeFilter;
@@ -321,7 +317,7 @@ export function DraftListPanel({
               >
                 {table.getRowModel().rows.map((row) => (
                   <SortableRow key={row.id} row={row}>
-                    {row.getVisibleCells().map((cell) => (
+                    {row.getAllCells().map((cell) => (
                       <TableCell key={cell.id}>
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </TableCell>
