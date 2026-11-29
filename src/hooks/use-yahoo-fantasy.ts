@@ -14,7 +14,7 @@ const CACHE_DURATIONS = {
 } as const;
 
 export function useYahooFantasy() {
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
 
   // Handle token refresh errors
   if (session?.error === 'RefreshAccessTokenError') {
@@ -26,7 +26,7 @@ export function useYahooFantasy() {
     };
   }
 
-  const api = session?.accessToken ? new YahooFantasyAPI(session.accessToken) : null;
+  const api = status === 'authenticated' ? new YahooFantasyAPI() : null;
 
   const useUserInfo = () => {
     return useQuery<UsersResponse | undefined>({

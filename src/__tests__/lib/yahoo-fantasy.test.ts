@@ -18,10 +18,9 @@ const mockedAxios = axios as jest.Mocked<typeof axios>
 
 describe('YahooFantasyAPI', () => {
   let api: YahooFantasyAPI
-  const mockAccessToken = 'test-access-token'
 
   beforeEach(() => {
-    api = new YahooFantasyAPI(mockAccessToken)
+    api = new YahooFantasyAPI()
     jest.clearAllMocks()
   })
 
@@ -32,10 +31,18 @@ describe('YahooFantasyAPI', () => {
       const userInfo = await api.getUserInfo()
 
       expect(mockedAxios.get).toHaveBeenCalledWith('/api/yahoo', {
-        params: { endpoint: '/users;use_login=1/profile' },
-        headers: { 'Authorization': `Bearer ${mockAccessToken}` }
+        params: { endpoint: '/users;use_login=1/profile' }
       })
       expect(userInfo).toEqual(mockUserInfo)
+    })
+
+    it('should not send an Authorization header to the proxy', async () => {
+      mockedAxios.get.mockResolvedValue({ data: mockUserInfo })
+
+      await api.getUserInfo()
+
+      const [, config] = mockedAxios.get.mock.calls[0]
+      expect(config).not.toHaveProperty('headers')
     })
   })
 
@@ -59,8 +66,7 @@ describe('YahooFantasyAPI', () => {
       const gameKey = await api.getMLBGameKey()
       
       expect(mockedAxios.get).toHaveBeenCalledWith('/api/yahoo', {
-        params: { endpoint: `/games;game_codes=mlb;seasons=${currentYear}` },
-        headers: { 'Authorization': `Bearer ${mockAccessToken}` }
+        params: { endpoint: `/games;game_codes=mlb;seasons=${currentYear}` }
       })
       expect(gameKey).toBe('431')
     })
@@ -113,7 +119,7 @@ describe('YahooFantasyAPI', () => {
 
       // Reset mocks and create fresh API instance for this test
       mockedAxios.get.mockReset()
-      const freshApi = new YahooFantasyAPI(mockAccessToken)
+      const freshApi = new YahooFantasyAPI()
 
       // Test batter types
       mockedAxios.get
@@ -123,13 +129,12 @@ describe('YahooFantasyAPI', () => {
       expect(mockedAxios.get).toHaveBeenLastCalledWith('/api/yahoo', {
         params: expect.objectContaining({
           endpoint: expect.stringContaining('position=B/stats')
-        }),
-        headers: { 'Authorization': `Bearer ${mockAccessToken}` }
+        })
       })
 
       // Reset for pitcher test with fresh API instance
       mockedAxios.get.mockReset()
-      const freshApi2 = new YahooFantasyAPI(mockAccessToken)
+      const freshApi2 = new YahooFantasyAPI()
       mockedAxios.get
         .mockResolvedValueOnce({ data: mockGameResponse })
         .mockResolvedValueOnce({ data: emptyResponse })
@@ -137,22 +142,21 @@ describe('YahooFantasyAPI', () => {
       expect(mockedAxios.get).toHaveBeenLastCalledWith('/api/yahoo', {
         params: expect.objectContaining({
           endpoint: expect.stringContaining('position=P/stats')
-        }),
-        headers: { 'Authorization': `Bearer ${mockAccessToken}` }
+        })
       })
     })
 
     it('should handle API failures and empty responses gracefully', async () => {
       // Test API error - getMLBPlayers throws on error (unlike getMLBPlayersComprehensive)
       mockedAxios.get.mockReset()
-      const freshApi = new YahooFantasyAPI(mockAccessToken)
+      const freshApi = new YahooFantasyAPI()
       mockedAxios.get.mockRejectedValue(new Error('Network Error'))
 
       await expect(freshApi.getMLBPlayers()).rejects.toThrow('Network Error')
 
       // Test empty response - should return empty array
       mockedAxios.get.mockReset()
-      const freshApi2 = new YahooFantasyAPI(mockAccessToken)
+      const freshApi2 = new YahooFantasyAPI()
       mockedAxios.get
         .mockResolvedValueOnce({ data: mockGameResponse })
         .mockResolvedValueOnce({ data: createEmptyPlayersResponse() })
@@ -259,8 +263,7 @@ describe('YahooFantasyAPI', () => {
       expect(mockedAxios.get).toHaveBeenCalledWith('/api/yahoo', {
         params: expect.objectContaining({
           endpoint: expect.stringContaining('position=P')
-        }),
-        headers: { 'Authorization': 'Bearer test-access-token' }
+        })
       })
     })
 

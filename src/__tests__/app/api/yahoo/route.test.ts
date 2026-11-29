@@ -1,26 +1,33 @@
 /**
  * Yahoo API Route Tests
- * Tests the core proxy functionality and error handling
+ * Session check, endpoint allowlist, upstream forwarding, and normalized errors
  */
 
 import { GET } from '@/app/api/yahoo/route'
-import { NextResponse } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
+import { getToken } from 'next-auth/jwt'
 import axios from 'axios'
 
-// Mock NextResponse
 jest.mock('next/server', () => ({
   NextResponse: {
     json: jest.fn(),
   },
 }))
 
-// Mock axios
+jest.mock('next-auth/jwt', () => ({
+  getToken: jest.fn(),
+}))
+
+jest.mock('@/lib/schemas/env', () => ({
+  getEnv: () => ({ NEXTAUTH_SECRET: 'test-secret' }),
+}))
+
 jest.mock('axios', () => ({
   get: jest.fn(),
   AxiosError: class MockAxiosError extends Error {
     public response?: { status: number; data: unknown }
     public isAxiosError = true
-    
+
     constructor(message: string, response?: { status: number; data: unknown }) {
       super(message)
       this.name = 'AxiosError'
@@ -30,149 +37,132 @@ jest.mock('axios', () => ({
 }))
 
 const mockNextResponseJson = NextResponse.json as jest.Mock
+const mockGetToken = getToken as jest.MockedFunction<typeof getToken>
 const mockAxiosGet = axios.get as jest.Mock
+const MockAxiosError = axios.AxiosError as unknown as new (
+  message: string,
+  response?: { status: number; data: unknown }
+) => Error
+
+const PROFILE = '/users;use_login=1/profile'
+const GAMES = '/games;game_codes=mlb;seasons=2026'
+const PLAYERS = '/game/469/players;start=0;count=25;sort=AR;status=A;position=B/stats'
+const PLAYERS_LAST_WEEK = '/game/469/players;start=25;count=25;sort=AR;status=A;position=P/stats;type=lastweek'
+
+const setup = (endpoint: string | null = PROFILE, token: Record<string, unknown> | null = { accessToken: 'server-token' }) => {
+  mockGetToken.mockResolvedValue(token)
+  const query = endpoint === null ? '' : `?endpoint=${encodeURIComponent(endpoint)}`
+  const request = new Request(`https://localhost:3000/api/yahoo${query}`) as unknown as NextRequest
+  return GET(request)
+}
 
 describe('Yahoo API Route', () => {
-  let consoleSpy: jest.SpyInstance
-
   beforeEach(() => {
     jest.clearAllMocks()
-    consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
-    
     mockNextResponseJson.mockImplementation((data, init) => ({
       json: () => Promise.resolve(data),
       status: init?.status || 200,
     }))
   })
 
-  afterEach(() => {
-    consoleSpy.mockRestore()
-  })
+  describe('session', () => {
+    it('should read the token from the session cookie with the NextAuth secret', async () => {
+      mockAxiosGet.mockResolvedValue({ data: {} })
+      await setup()
 
-  it('should reject requests with missing endpoint or authorization', async () => {
-    // Missing endpoint
-    const requestNoEndpoint = new Request('http://localhost:3000/api/yahoo', {
-      headers: { 'Authorization': 'Bearer test-token' },
+      expect(mockGetToken).toHaveBeenCalledWith(expect.objectContaining({ secret: 'test-secret' }))
     })
 
-    await GET(requestNoEndpoint)
-    expect(mockNextResponseJson).toHaveBeenCalledWith(
-      { error: 'Missing endpoint or access token' },
-      { status: 400 }
-    )
+    it('should return 401 unauthorized without a session', async () => {
+      await setup(PROFILE, null)
 
-    // Missing authorization
-    const requestNoAuth = new Request('http://localhost:3000/api/yahoo?endpoint=/test')
-    await GET(requestNoAuth)
-    expect(mockNextResponseJson).toHaveBeenCalledWith(
-      { error: 'Missing endpoint or access token' },
-      { status: 400 }
-    )
-
-    // Malformed authorization
-    const requestBadAuth = new Request('http://localhost:3000/api/yahoo?endpoint=/test', {
-      headers: { 'Authorization': 'InvalidFormat token' },
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'unauthorized' }, { status: 401 })
+      expect(mockAxiosGet).not.toHaveBeenCalled()
     })
-    await GET(requestBadAuth)
-    expect(mockNextResponseJson).toHaveBeenCalledWith(
-      { error: 'Missing endpoint or access token' },
-      { status: 400 }
+
+    it('should return 401 unauthorized when the session has no access token', async () => {
+      await setup(PROFILE, { sub: 'user' })
+
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'unauthorized' }, { status: 401 })
+    })
+
+    it('should return 401 session_expired when the refresh failed', async () => {
+      await setup(PROFILE, { accessToken: 'old', error: 'RefreshAccessTokenError' })
+
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'session_expired' }, { status: 401 })
+      expect(mockAxiosGet).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('endpoint allowlist', () => {
+    it.each([
+      ['missing', null],
+      ['another resource', '/league/123/teams'],
+      ['count over 25', '/game/469/players;start=0;count=26;sort=AR;status=A;position=B/stats'],
+      ['a specific position', '/game/469/players;start=0;count=25;sort=AR;status=A;position=C/stats'],
+      ['path traversal', '/users;use_login=1/profile/../x'],
+    ])('should return 400 endpoint_not_allowed for %s', async (_label, endpoint) => {
+      await setup(endpoint)
+
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'endpoint_not_allowed' }, { status: 400 })
+      expect(mockAxiosGet).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('forwarding', () => {
+    it.each([PROFILE, GAMES, PLAYERS, PLAYERS_LAST_WEEK])(
+      'should forward %s with the server-side token',
+      async (endpoint) => {
+        const data = { fantasy_content: {} }
+        mockAxiosGet.mockResolvedValue({ data })
+
+        await setup(endpoint)
+
+        expect(mockAxiosGet).toHaveBeenCalledWith(
+          `https://fantasysports.yahooapis.com/fantasy/v2${endpoint}`,
+          expect.objectContaining({
+            headers: expect.objectContaining({ Authorization: 'Bearer server-token' }),
+            params: { format: 'json' },
+          })
+        )
+        expect(mockNextResponseJson).toHaveBeenCalledWith(data)
+      }
     )
   })
 
-  it('should proxy valid requests to Yahoo API correctly', async () => {
-    const request = new Request('http://localhost:3000/api/yahoo?endpoint=/users', {
-      headers: { 'Authorization': 'Bearer valid-token' },
-    })
-
-    const mockYahooResponse = {
-      data: { fantasy_content: { users: [] } }
-    }
-    mockAxiosGet.mockResolvedValue(mockYahooResponse)
-
-    await GET(request)
-
-    expect(mockAxiosGet).toHaveBeenCalledWith(
-      'https://fantasysports.yahooapis.com/fantasy/v2/users',
-      expect.objectContaining({
-        headers: expect.objectContaining({
-          'Authorization': 'Bearer valid-token',
-          'Accept': 'application/json',
-          'Content-Type': 'application/json',
-        }),
-        params: { format: 'json' }
-      })
-    )
-
-    expect(mockNextResponseJson).toHaveBeenCalledWith(mockYahooResponse.data)
-  })
-
-  it('should handle different endpoint formats', async () => {
-    const endpoints = ['/users;use_login=1', '/games;game_keys=mlb', '/game/431/players']
-
-    for (const endpoint of endpoints) {
-      const request = new Request(
-        `http://localhost:3000/api/yahoo?endpoint=${encodeURIComponent(endpoint)}`,
-        { headers: { 'Authorization': 'Bearer test-token' } }
+  describe('upstream errors', () => {
+    it.each([401, 403, 404, 429])('should keep upstream %i without the Yahoo body', async (status) => {
+      mockAxiosGet.mockRejectedValue(
+        new MockAxiosError('Request failed', { status, data: { error: { description: 'secret detail' } } })
       )
 
-      mockAxiosGet.mockResolvedValue({ data: { success: true } })
-      await GET(request)
+      await setup()
 
-      expect(mockAxiosGet).toHaveBeenCalledWith(
-        `https://fantasysports.yahooapis.com/fantasy/v2${endpoint}`,
-        expect.any(Object)
-      )
-    }
-  })
-
-  it('should handle API errors and return appropriate responses', async () => {
-    const request = new Request('http://localhost:3000/api/yahoo?endpoint=/test', {
-      headers: { 'Authorization': 'Bearer test-token' },
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status })
     })
 
-    // Test axios error with response
-    const MockAxiosError = axios.AxiosError as new (...args: unknown[]) => Error
-    const axiosErrorWithResponse = new MockAxiosError('Request failed', {
-      status: 401,
-      data: { error: { description: 'Invalid token' } }
+    it('should map other upstream statuses to 502', async () => {
+      mockAxiosGet.mockRejectedValue(new MockAxiosError('Request failed', { status: 500, data: 'boom' }))
+
+      await setup()
+
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 502 })
     })
-    mockAxiosGet.mockRejectedValue(axiosErrorWithResponse)
 
-    await GET(request)
-    expect(mockNextResponseJson).toHaveBeenCalledWith(
-      {
-        error: 'Failed to fetch from Yahoo API',
-        message: { error: { description: 'Invalid token' } },
-        statusCode: 401
-      },
-      { status: 401 }
-    )
+    it('should map network failures to 502', async () => {
+      mockAxiosGet.mockRejectedValue(new MockAxiosError('Network Error'))
 
-    // Test axios error without response
-    const axiosErrorNoResponse = new MockAxiosError('Network Error')
-    mockAxiosGet.mockRejectedValue(axiosErrorNoResponse)
+      await setup()
 
-    await GET(request)
-    expect(mockNextResponseJson).toHaveBeenCalledWith(
-      {
-        error: 'Failed to fetch from Yahoo API',
-        message: 'Network Error',
-        statusCode: 500
-      },
-      { status: 500 }
-    )
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 502 })
+    })
 
-    // Test non-axios error
-    mockAxiosGet.mockRejectedValue(new Error('Unexpected error'))
-    await GET(request)
-    expect(mockNextResponseJson).toHaveBeenCalledWith(
-      {
-        error: 'An unexpected error occurred',
-        message: 'Unexpected error',
-        statusCode: 500
-      },
-      { status: 500 }
-    )
+    it('should map unexpected errors to 502', async () => {
+      mockAxiosGet.mockRejectedValue(new Error('Unexpected'))
+
+      await setup()
+
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 502 })
+    })
   })
-}) 
+})
