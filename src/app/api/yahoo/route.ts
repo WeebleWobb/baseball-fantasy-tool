@@ -3,7 +3,7 @@ import { getToken } from 'next-auth/jwt';
 import axios, { AxiosError } from 'axios';
 import { getEnv } from '@/lib/schemas/env';
 import { logResponse } from '@/lib/schemas/dev-logger';
-import { isAllowedYahooEndpoint } from '@/lib/yahoo-endpoints';
+import { toAllowedYahooPath } from '@/lib/yahoo-endpoints';
 
 const YAHOO_FANTASY_BASE_URL = 'https://fantasysports.yahooapis.com/fantasy/v2';
 
@@ -28,13 +28,14 @@ export async function GET(request: NextRequest) {
   }
 
   const endpoint = new URL(request.url).searchParams.get('endpoint');
+  const path = endpoint ? toAllowedYahooPath(endpoint) : null;
 
-  if (!endpoint || !isAllowedYahooEndpoint(endpoint)) {
+  if (!path) {
     return errorResponse('endpoint_not_allowed', 400);
   }
 
   try {
-    const response = await axios.get(`${YAHOO_FANTASY_BASE_URL}${endpoint}`, {
+    const response = await axios.get(`${YAHOO_FANTASY_BASE_URL}${path}`, {
       headers: {
         'Authorization': `Bearer ${token.accessToken}`,
         'Accept': 'application/json',
@@ -46,7 +47,7 @@ export async function GET(request: NextRequest) {
     });
 
     // Log response in development for schema building
-    logResponse(endpoint, response.data);
+    logResponse(path, response.data);
 
     return NextResponse.json(response.data);
   } catch (error: unknown) {
