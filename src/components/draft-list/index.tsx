@@ -5,7 +5,7 @@ import { AvailablePlayersPanel } from './available-players-panel';
 import { DraftListPanel } from './draft-list-panel';
 import { ImportSheet } from './import-sheet';
 import { useDraftList } from '@/hooks/use-draft-list';
-import { useYahooFantasy } from '@/hooks/use-yahoo-fantasy';
+import { usePlayerPool } from '@/hooks/use-yahoo-fantasy';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 
 interface DraftListBuilderProps {
@@ -28,23 +28,20 @@ export function DraftListBuilder({
     importPlayers,
   } = useDraftList();
 
-  const { usePlayersComprehensive } = useYahooFantasy();
-
-  // Fetch batters for import matching
-  const { data: batters } = usePlayersComprehensive({
+  // Last season's pools for import matching
+  const { data: batters, error: battersError } = usePlayerPool({
     playerType: 'ALL_BATTERS',
-    fetchAll: true,
     statType: 'season',
     seasonYear: 'last',
   });
 
-  // Fetch pitchers for import matching
-  const { data: pitchers } = usePlayersComprehensive({
+  const { data: pitchers, error: pitchersError } = usePlayerPool({
     playerType: 'ALL_PITCHERS',
-    fetchAll: true,
     statType: 'season',
     seasonYear: 'last',
   });
+
+  const poolError = Boolean(battersError || pitchersError);
 
   // Combine batters and pitchers with rank info for import matching
   const availablePlayers = React.useMemo<PlayerWithRank[]>(() => {
@@ -103,6 +100,7 @@ export function DraftListBuilder({
         availablePlayers={availablePlayers}
         existingPlayerKeys={draftedKeys}
         onImport={importPlayers}
+        poolError={poolError}
       />
     </>
   );

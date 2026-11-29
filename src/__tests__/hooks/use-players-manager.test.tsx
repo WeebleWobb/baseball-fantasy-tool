@@ -2,7 +2,8 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReactNode } from 'react'
 import { usePlayersManager } from '@/hooks/use-players-manager'
-import { useYahooFantasy } from '@/hooks/use-yahoo-fantasy'
+import { usePlayerPool } from '@/hooks/use-yahoo-fantasy'
+import { createMockPlayerPoolResult } from '@/__tests__/utils/test-mocks'
 import { getStoredFilter, saveFilter } from '@/lib/filter-state'
 import {
   getStoredSeason,
@@ -19,7 +20,9 @@ jest.mock('@/components/players-table/columns', () => ({
   getColumns: jest.fn(() => [{ id: 'name', header: 'Name' }])
 }))
 
-const mockUseYahooFantasy = useYahooFantasy as jest.MockedFunction<typeof useYahooFantasy>
+const mockUsePlayerPool = usePlayerPool as jest.MockedFunction<typeof usePlayerPool>
+// Fixtures here are partial players; cast once instead of per test
+type PoolOverrides = Parameters<typeof createMockPlayerPoolResult>[0]
 const mockGetStoredFilter = getStoredFilter as jest.MockedFunction<typeof getStoredFilter>
 const mockSaveFilter = saveFilter as jest.MockedFunction<typeof saveFilter>
 const mockGetStoredSeason = getStoredSeason as jest.MockedFunction<typeof getStoredSeason>
@@ -54,7 +57,7 @@ describe('usePlayersManager', () => {
     mockGetStoredTimePeriod.mockReturnValue('full')
 
     // Simple default mock
-    const mockUsePlayersComprehensive = jest.fn().mockReturnValue({
+    const mockUsePlayersComprehensive = jest.fn().mockReturnValue(createMockPlayerPoolResult({
       data: [
         {
           name: { full: 'Test Player' },
@@ -63,13 +66,9 @@ describe('usePlayersManager', () => {
         }
       ],
       isLoading: false
-    })
+    } as PoolOverrides))
     
-    mockUseYahooFantasy.mockReturnValue({
-      usePlayersComprehensive: mockUsePlayersComprehensive,
-      useUserInfo: jest.fn(),
-      usePlayers: jest.fn()
-    })
+    mockUsePlayerPool.mockImplementation(mockUsePlayersComprehensive)
   })
 
   const setup = () => {
@@ -89,16 +88,12 @@ describe('usePlayersManager', () => {
   })
 
   it('should handle empty dataset', () => {
-    const mockEmpty = jest.fn().mockReturnValue({
-      data: null,
+    const mockEmpty = jest.fn().mockReturnValue(createMockPlayerPoolResult({
+      data: undefined,
       isLoading: false
-    })
+    } as PoolOverrides))
     
-    mockUseYahooFantasy.mockReturnValue({
-      usePlayersComprehensive: mockEmpty,
-      useUserInfo: jest.fn(),
-      usePlayers: jest.fn()
-    })
+    mockUsePlayerPool.mockImplementation(mockEmpty)
 
     const { result } = setup()
 
@@ -109,20 +104,59 @@ describe('usePlayersManager', () => {
   })
 
   it('should handle loading state', () => {
-    const mockLoading = jest.fn().mockReturnValue({
-      data: null,
+    const mockLoading = jest.fn().mockReturnValue(createMockPlayerPoolResult({
+      data: undefined,
       isLoading: true
-    })
+    } as PoolOverrides))
     
-    mockUseYahooFantasy.mockReturnValue({
-      usePlayersComprehensive: mockLoading,
-      useUserInfo: jest.fn(),
-      usePlayers: jest.fn()
-    })
+    mockUsePlayerPool.mockImplementation(mockLoading)
 
     const { result } = setup()
 
     expect(result.current.isLoading).toBe(true)
+  })
+
+  describe('pool errors', () => {
+    it('should expose the pool error and retry through refetch', () => {
+      const error = new Error('Forbidden')
+      const refetch = jest.fn()
+      mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult({ data: undefined, error, refetch } as PoolOverrides))
+
+      const { result } = setup()
+
+      expect(result.current.error).toBe(error)
+      expect(result.current.isLoading).toBe(false)
+
+      act(() => {
+        result.current.refetch()
+      })
+
+      expect(refetch).toHaveBeenCalled()
+    })
+
+    it('should report loading while retrying after an error', () => {
+      mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult({
+        data: undefined,
+        error: new Error('Forbidden'),
+        isFetching: true,
+      } as PoolOverrides))
+
+      const { result } = setup()
+
+      expect(result.current.isLoading).toBe(true)
+    })
+  })
+
+  it('should request the pitcher pool for pitcher filters', async () => {
+    const { result } = setup()
+
+    await act(async () => {
+      result.current.onFilterChange('SP')
+    })
+
+    expect(mockUsePlayerPool).toHaveBeenLastCalledWith(
+      expect.objectContaining({ playerType: 'ALL_PITCHERS', seasonYear: 'current' })
+    )
   })
 
   it('should handle filter changes and save to localStorage', async () => {
@@ -159,16 +193,12 @@ describe('usePlayersManager', () => {
       player_key: `${i + 1}`
     }))
 
-    const mockManyPlayers = jest.fn().mockReturnValue({
+    const mockManyPlayers = jest.fn().mockReturnValue(createMockPlayerPoolResult({
       data: manyPlayers,
       isLoading: false
-    })
+    } as PoolOverrides))
     
-    mockUseYahooFantasy.mockReturnValue({
-      usePlayersComprehensive: mockManyPlayers,
-      useUserInfo: jest.fn(),
-      usePlayers: jest.fn()
-    })
+    mockUsePlayerPool.mockImplementation(mockManyPlayers)
 
     const { result } = setup()
 
@@ -213,16 +243,12 @@ describe('usePlayersManager', () => {
         { name: { full: 'Juan Soto' }, display_position: 'OF', player_key: '5' },       // Yahoo rank #5
       ]
 
-      const mockUsePlayersComprehensive = jest.fn().mockReturnValue({
+      const mockUsePlayersComprehensive = jest.fn().mockReturnValue(createMockPlayerPoolResult({
         data: mockPlayersData,
         isLoading: false
-      })
+      } as PoolOverrides))
       
-      mockUseYahooFantasy.mockReturnValue({
-        usePlayersComprehensive: mockUsePlayersComprehensive,
-        useUserInfo: jest.fn(),
-        usePlayers: jest.fn()
-      })
+      mockUsePlayerPool.mockImplementation(mockUsePlayersComprehensive)
     })
 
     it('should preserve Yahoo original rankings (sort=AR order)', () => {

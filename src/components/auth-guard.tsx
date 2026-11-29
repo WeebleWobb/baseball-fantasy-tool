@@ -1,8 +1,9 @@
 'use client';
 
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
-import { useSession } from "next-auth/react";
-import { useYahooFantasy } from "@/hooks/use-yahoo-fantasy";
+import { useSession, signOut } from "next-auth/react";
+import { useUserInfo } from "@/hooks/use-yahoo-fantasy";
 import { LoadingScreen } from "@/components/loading-screen";
 import { SignInScreen } from "@/components/sign-in-screen";
 
@@ -13,10 +14,19 @@ interface AuthGuardProps {
 export function AuthGuard({ children }: AuthGuardProps) {
   const pathname = usePathname();
   const { data: session, status } = useSession();
-  const { useUserInfo } = useYahooFantasy();
   const { isLoading: isLoadingUserInfo } = useUserInfo();
+  const refreshFailed = session?.error === 'RefreshAccessTokenError';
+  const signingOut = useRef(false);
 
-  if (status === "loading" || isLoadingUserInfo) {
+  // The refresh token is dead: sign out once, from an effect rather than during render
+  useEffect(() => {
+    if (refreshFailed && !signingOut.current) {
+      signingOut.current = true;
+      void signOut({ callbackUrl: '/' });
+    }
+  }, [refreshFailed]);
+
+  if (status === "loading" || isLoadingUserInfo || refreshFailed) {
     return <LoadingScreen />;
   }
 

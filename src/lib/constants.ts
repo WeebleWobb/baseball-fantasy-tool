@@ -116,3 +116,10 @@ export const FILTER_BUTTONS = [
 export const APP_NAME = "Fantasy Baseball Tool";
 export const LEGAL_ENTITY = "Barba Con Bigote LLC";
 export const LEGAL_CONTACT_EMAIL = "bolanosjd@gmail.com";
+
+// Player pool size per player type: the top N by Yahoo actual rank (sort=AR).
+// Planning defaults; tune once Yahoo API access is approved.
+export const PLAYER_POOL_LIMITS = {
+  ALL_BATTERS: 500,
+  ALL_PITCHERS: 400,
+} as const;

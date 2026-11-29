@@ -46,6 +46,8 @@ interface ImportSheetProps {
     players: StoredDraftPlayer[],
     mode: ImportMode
   ) => { success: boolean; error?: string };
+  /** Player data failed to load, so names can't be matched */
+  poolError?: boolean;
 }
 
 interface ImportState {
@@ -76,6 +78,7 @@ export function ImportSheet({
   availablePlayers,
   existingPlayerKeys,
   onImport,
+  poolError = false,
 }: ImportSheetProps) {
   const [state, setState] = React.useState<ImportState>(initialState);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -165,11 +168,11 @@ export function ImportSheet({
     (e: React.DragEvent<HTMLDivElement>) => {
       e.preventDefault();
       const file = e.dataTransfer.files[0];
-      if (file) {
+      if (file && !poolError) {
         handleFileSelect(file);
       }
     },
-    [handleFileSelect]
+    [handleFileSelect, poolError]
   );
 
   const handleDragOver = React.useCallback((e: React.DragEvent<HTMLDivElement>) => {
@@ -265,6 +268,16 @@ export function ImportSheet({
             </RadioGroup>
           </div>
 
+          {poolError && (
+            <div
+              role="alert"
+              className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded-md flex items-center gap-2 text-destructive text-sm"
+            >
+              <FileWarning className="h-4 w-4 flex-shrink-0" />
+              Player data couldn&apos;t load from Yahoo, so imported names can&apos;t be matched yet.
+            </div>
+          )}
+
           {/* Error Display */}
           {state.error && (
             <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded-md flex items-center gap-2 text-destructive text-sm">
@@ -292,6 +305,7 @@ export function ImportSheet({
                 type="button"
                 variant="outline"
                 size="sm"
+                disabled={poolError}
                 onClick={() => fileInputRef.current?.click()}
               >
                 Choose CSV File
@@ -381,7 +395,7 @@ export function ImportSheet({
             Cancel
           </Button>
           {state.step === 'preview' && (
-            <Button onClick={handleImport} disabled={matchedCount === 0}>
+            <Button onClick={handleImport} disabled={poolError || matchedCount === 0}>
               Import {matchedCount} Player{matchedCount !== 1 ? 's' : ''}
             </Button>
           )}

@@ -2,8 +2,12 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { usePathname } from 'next/navigation'
 import { AuthGuard } from '@/components/auth-guard'
 import {
+  mockUseSession,
+  mockUseUserInfo,
   mockSignIn,
-  setupAuthenticatedWithData,
+  mockSignOut,
+  createMockSessionAuthenticated,
+  createMockUserInfoResult,
   setupUnauthenticatedState,
 } from '@/__tests__/utils/test-mocks'
 
@@ -14,7 +18,8 @@ jest.mock('next-auth/react', () => ({
 }))
 
 jest.mock('@/hooks/use-yahoo-fantasy', () => ({
-  useYahooFantasy: jest.fn(),
+  useUserInfo: jest.fn(),
+  usePlayerPool: jest.fn(),
 }))
 
 jest.mock('next/navigation', () => ({
@@ -22,26 +27,57 @@ jest.mock('next/navigation', () => ({
 }))
 
 describe('AuthGuard', () => {
+  const setup = (session = createMockSessionAuthenticated()) => {
+    mockUseSession.mockReturnValue(session)
+    mockUseUserInfo.mockReturnValue(createMockUserInfoResult())
+    return render(
+      <AuthGuard>
+        <p>Protected content</p>
+      </AuthGuard>
+    )
+  }
+
   beforeEach(() => {
     jest.clearAllMocks()
     jest.mocked(usePathname).mockReturnValue('/draft-list')
   })
 
+  it('should render children for a healthy session', () => {
+    setup()
+
+    expect(screen.getByText('Protected content')).toBeInTheDocument()
+    expect(mockSignOut).not.toHaveBeenCalled()
+  })
+
   it('should return signed-out users to the page they opened after sign-in', () => {
     setupUnauthenticatedState()
 
-    render(<AuthGuard>Draft List</AuthGuard>)
+    render(<AuthGuard>Protected content</AuthGuard>)
     fireEvent.click(screen.getByRole('button', { name: 'Sign In With Yahoo' }))
 
     expect(mockSignIn).toHaveBeenCalledWith('yahoo', { callbackUrl: '/draft-list' })
-    expect(screen.queryByText('Draft List')).not.toBeInTheDocument()
+    expect(screen.queryByText('Protected content')).not.toBeInTheDocument()
   })
 
-  it('should render children when signed in', () => {
-    setupAuthenticatedWithData()
+  describe('when the token refresh failed', () => {
+    const refreshErrorSession = () => ({
+      ...createMockSessionAuthenticated(),
+      data: { user: { name: 'Test User' }, expires: '2024-12-31', error: 'RefreshAccessTokenError' as const },
+    })
 
-    render(<AuthGuard>Draft List</AuthGuard>)
+    it('should sign out once from an effect and hide children', () => {
+      const { rerender } = setup(refreshErrorSession())
 
-    expect(screen.getByText('Draft List')).toBeInTheDocument()
+      rerender(
+        <AuthGuard>
+          <p>Protected content</p>
+        </AuthGuard>
+      )
+
+      expect(mockSignOut).toHaveBeenCalledTimes(1)
+      expect(mockSignOut).toHaveBeenCalledWith({ callbackUrl: '/' })
+      expect(screen.queryByText('Protected content')).not.toBeInTheDocument()
+      expect(screen.getByText('Loading...')).toBeInTheDocument()
+    })
   })
 })
