@@ -177,7 +177,7 @@ describe('useYahooFantasy', () => {
     expect(mockApiInstance.getMLBPlayers).toHaveBeenCalled()
   })
 
-  it('should handle token refresh errors by signing out', () => {
+  it('should sign out from an effect and keep queries disabled on a refresh error', () => {
     mockUseSession.mockReturnValue({
       data: {
         user: { name: 'Test User' },
@@ -188,35 +188,46 @@ describe('useYahooFantasy', () => {
       update: jest.fn(),
     })
 
-    const { result } = renderHook(() => useYahooFantasy(), {
-      wrapper: createWrapper,
-    })
+    const { result } = renderHook(
+      () => {
+        const { useUserInfo, usePlayers, usePlayersComprehensive } = useYahooFantasy()
+        return {
+          userInfo: useUserInfo(),
+          players: usePlayers(),
+          comprehensive: usePlayersComprehensive({ fetchAll: true }),
+        }
+      },
+      { wrapper: createWrapper }
+    )
 
-    // Should call signOut with redirect
+    expect(mockSignOut).toHaveBeenCalledTimes(1)
     expect(mockSignOut).toHaveBeenCalledWith({ redirect: true, callbackUrl: "/" })
+    expect(result.current.userInfo.fetchStatus).toBe('idle')
+    expect(result.current.players.fetchStatus).toBe('idle')
+    expect(result.current.comprehensive.fetchStatus).toBe('idle')
+    expect(mockApiInstance.getUserInfo).not.toHaveBeenCalled()
+    expect(mockApiInstance.getMLBPlayers).not.toHaveBeenCalled()
+    expect(mockApiInstance.getMLBPlayersComprehensive).not.toHaveBeenCalled()
+  })
 
-    // Should return hooks that return error states
-    const { useUserInfo, usePlayers, usePlayersComprehensive } = result.current
-    
-    const userInfoResult = renderHook(() => useUserInfo(), {
-      wrapper: createWrapper,
-    })
-    
-    const playersResult = renderHook(() => usePlayers(), {
-      wrapper: createWrapper,
+  it('should keep the same number of hooks when a refresh error arrives mid-session', () => {
+    const session = { user: { name: 'Test User' }, expires: '2024-12-31' }
+    mockUseSession.mockReturnValue({ data: session, status: 'authenticated', update: jest.fn() })
+
+    const { result, rerender } = renderHook(
+      () => useYahooFantasy().useUserInfo(),
+      { wrapper: createWrapper }
+    )
+
+    mockUseSession.mockReturnValue({
+      data: { ...session, error: 'RefreshAccessTokenError' as const },
+      status: 'authenticated',
+      update: jest.fn(),
     })
 
-    const playersComprehensiveResult = renderHook(() => usePlayersComprehensive(), {
-      wrapper: createWrapper,
-    })
-
-    // Hooks should return error states (undefined, not null)
-    expect(userInfoResult.result.current.data).toBeUndefined()
-    expect(userInfoResult.result.current.error).toEqual(new Error('Session expired'))
-    expect(playersResult.result.current.data).toBeUndefined()
-    expect(playersResult.result.current.error).toEqual(new Error('Session expired'))
-    expect(playersComprehensiveResult.result.current.data).toBeUndefined()
-    expect(playersComprehensiveResult.result.current.error).toEqual(new Error('Session expired'))
+    expect(() => rerender()).not.toThrow()
+    expect(mockSignOut).toHaveBeenCalledTimes(1)
+    expect(result.current.data).toBeUndefined()
   })
 
   it('should handle playerType parameter and create separate cache entries', async () => {
