@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
-import axios, { AxiosError } from 'axios';
 import { getEnv } from '@/lib/schemas/env';
 import { logResponse } from '@/lib/schemas/dev-logger';
 import { toAllowedYahooPath } from '@/lib/yahoo-endpoints';
@@ -64,23 +63,32 @@ export async function GET(request: NextRequest) {
     return fixtureResponse(path);
   }
 
+  let response: Response;
   try {
-    const response = await axios.get(`${YAHOO_FANTASY_BASE_URL}${path}`, {
+    response = await fetch(`${YAHOO_FANTASY_BASE_URL}${path}?format=json`, {
       headers: {
         'Authorization': `Bearer ${token.accessToken}`,
         'Accept': 'application/json',
-        'Content-Type': 'application/json',
       },
-      params: {
-        format: 'json'
-      }
+      cache: 'no-store',
     });
-
-    // Log response in development for schema building
-    logResponse(path, response.data);
-
-    return NextResponse.json(response.data, { headers: NO_STORE_HEADERS });
-  } catch (error: unknown) {
-    return upstreamErrorResponse(error instanceof AxiosError ? error.response?.status : undefined);
+  } catch {
+    return errorResponse('yahoo_error', 502);
   }
+
+  if (!response.ok) {
+    return upstreamErrorResponse(response.status);
+  }
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    return errorResponse('yahoo_error', 502);
+  }
+
+  // Log response in development for schema building
+  logResponse(path, data);
+
+  return NextResponse.json(data, { headers: NO_STORE_HEADERS });
 }

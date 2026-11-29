@@ -6,7 +6,7 @@
 import { GET } from '@/app/api/yahoo/route'
 import { NextResponse, type NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
-import axios from 'axios'
+import { createFetchResponse } from '@/__tests__/utils/test-helpers'
 
 jest.mock('next/server', () => ({
   NextResponse: {
@@ -22,27 +22,9 @@ jest.mock('@/lib/schemas/env', () => ({
   getEnv: () => ({ NEXTAUTH_SECRET: 'test-secret' }),
 }))
 
-jest.mock('axios', () => ({
-  get: jest.fn(),
-  AxiosError: class MockAxiosError extends Error {
-    public response?: { status: number; data: unknown }
-    public isAxiosError = true
-
-    constructor(message: string, response?: { status: number; data: unknown }) {
-      super(message)
-      this.name = 'AxiosError'
-      this.response = response
-    }
-  }
-}))
-
 const mockNextResponseJson = NextResponse.json as jest.Mock
 const mockGetToken = getToken as jest.MockedFunction<typeof getToken>
-const mockAxiosGet = axios.get as jest.Mock
-const MockAxiosError = axios.AxiosError as unknown as new (
-  message: string,
-  response?: { status: number; data: unknown }
-) => Error
+const mockFetch = jest.fn<Promise<Response>, Parameters<typeof fetch>>()
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
@@ -59,6 +41,16 @@ const setup = (endpoint: string | null = PROFILE, token: Record<string, unknown>
 }
 
 describe('Yahoo API Route', () => {
+  const originalFetch = global.fetch
+
+  beforeAll(() => {
+    global.fetch = mockFetch
+  })
+
+  afterAll(() => {
+    global.fetch = originalFetch
+  })
+
   beforeEach(() => {
     jest.clearAllMocks()
     mockNextResponseJson.mockImplementation((data, init) => ({
@@ -69,7 +61,7 @@ describe('Yahoo API Route', () => {
 
   describe('session', () => {
     it('should read the token from the session cookie with the NextAuth secret', async () => {
-      mockAxiosGet.mockResolvedValue({ data: {} })
+      mockFetch.mockResolvedValue(createFetchResponse({}))
       await setup()
 
       expect(mockGetToken).toHaveBeenCalledWith(expect.objectContaining({ secret: 'test-secret' }))
@@ -79,7 +71,7 @@ describe('Yahoo API Route', () => {
       await setup(PROFILE, null)
 
       expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'unauthorized' }, { status: 401, headers: NO_STORE })
-      expect(mockAxiosGet).not.toHaveBeenCalled()
+      expect(mockFetch).not.toHaveBeenCalled()
     })
 
     it('should return 401 unauthorized when the session has no access token', async () => {
@@ -92,7 +84,7 @@ describe('Yahoo API Route', () => {
       await setup(PROFILE, { accessToken: 'old', error: 'RefreshAccessTokenError' })
 
       expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'session_expired' }, { status: 401, headers: NO_STORE })
-      expect(mockAxiosGet).not.toHaveBeenCalled()
+      expect(mockFetch).not.toHaveBeenCalled()
     })
   })
 
@@ -107,7 +99,7 @@ describe('Yahoo API Route', () => {
       await setup(endpoint)
 
       expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'endpoint_not_allowed' }, { status: 400, headers: NO_STORE })
-      expect(mockAxiosGet).not.toHaveBeenCalled()
+      expect(mockFetch).not.toHaveBeenCalled()
     })
   })
 
@@ -116,15 +108,14 @@ describe('Yahoo API Route', () => {
       'should forward %s with the server-side token',
       async (endpoint) => {
         const data = { fantasy_content: {} }
-        mockAxiosGet.mockResolvedValue({ data })
+        mockFetch.mockResolvedValue(createFetchResponse(data))
 
         await setup(endpoint)
 
-        expect(mockAxiosGet).toHaveBeenCalledWith(
-          `https://fantasysports.yahooapis.com/fantasy/v2${endpoint}`,
+        expect(mockFetch).toHaveBeenCalledWith(
+          `https://fantasysports.yahooapis.com/fantasy/v2${endpoint}?format=json`,
           expect.objectContaining({
             headers: expect.objectContaining({ Authorization: 'Bearer server-token' }),
-            params: { format: 'json' },
           })
         )
         expect(mockNextResponseJson).toHaveBeenCalledWith(data, { headers: NO_STORE })
@@ -134,9 +125,7 @@ describe('Yahoo API Route', () => {
 
   describe('upstream errors', () => {
     it.each([401, 403, 404, 429])('should keep upstream %i without the Yahoo body', async (status) => {
-      mockAxiosGet.mockRejectedValue(
-        new MockAxiosError('Request failed', { status, data: { error: { description: 'secret detail' } } })
-      )
+      mockFetch.mockResolvedValue(createFetchResponse({ error: { description: 'secret detail' } }, status))
 
       await setup()
 
@@ -144,7 +133,7 @@ describe('Yahoo API Route', () => {
     })
 
     it('should map other upstream statuses to 502', async () => {
-      mockAxiosGet.mockRejectedValue(new MockAxiosError('Request failed', { status: 500, data: 'boom' }))
+      mockFetch.mockResolvedValue(createFetchResponse('boom', 500))
 
       await setup()
 
@@ -152,7 +141,7 @@ describe('Yahoo API Route', () => {
     })
 
     it('should map network failures to 502', async () => {
-      mockAxiosGet.mockRejectedValue(new MockAxiosError('Network Error'))
+      mockFetch.mockRejectedValue(new TypeError('fetch failed'))
 
       await setup()
 
@@ -160,7 +149,15 @@ describe('Yahoo API Route', () => {
     })
 
     it('should map unexpected errors to 502', async () => {
-      mockAxiosGet.mockRejectedValue(new Error('Unexpected'))
+      mockFetch.mockRejectedValue(new Error('Unexpected'))
+
+      await setup()
+
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 502, headers: NO_STORE })
+    })
+
+    it('should map an unreadable success body to 502', async () => {
+      mockFetch.mockResolvedValue(createFetchResponse('<html>', 200))
 
       await setup()
 
@@ -182,7 +179,7 @@ describe('Yahoo API Route', () => {
 
       await setup(PLAYERS)
 
-      expect(mockAxiosGet).not.toHaveBeenCalled()
+      expect(mockFetch).not.toHaveBeenCalled()
       const [data, init] = mockNextResponseJson.mock.calls[0]
       expect(JSON.stringify(data)).toContain('Fixture Slugger')
       expect(init).toEqual({ headers: NO_STORE })
@@ -210,7 +207,7 @@ describe('Yahoo API Route', () => {
       await setup('/game/123/players;start=0;count=25;sort=AR;status=A;position=B/stats')
 
       expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 404, headers: NO_STORE })
-      expect(mockAxiosGet).not.toHaveBeenCalled()
+      expect(mockFetch).not.toHaveBeenCalled()
     })
 
     it.each([
@@ -223,7 +220,7 @@ describe('Yahoo API Route', () => {
       await setup(GAMES)
 
       expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status, headers: NO_STORE })
-      expect(mockAxiosGet).not.toHaveBeenCalled()
+      expect(mockFetch).not.toHaveBeenCalled()
     })
 
     it('should ignore a non-numeric YAHOO_FIXTURES_STATUS', async () => {
@@ -237,21 +234,21 @@ describe('Yahoo API Route', () => {
 
     it.each(['production', 'test'])('should call Yahoo when NODE_ENV is %s', async (nodeEnv) => {
       fixtureEnv({ NODE_ENV: nodeEnv, YAHOO_FIXTURES_STATUS: '403' })
-      mockAxiosGet.mockResolvedValue({ data: { fantasy_content: {} } })
+      mockFetch.mockResolvedValue(createFetchResponse({ fantasy_content: {} }))
 
       await setup(PROFILE)
 
-      expect(mockAxiosGet).toHaveBeenCalled()
+      expect(mockFetch).toHaveBeenCalled()
       expect(mockNextResponseJson).toHaveBeenCalledWith({ fantasy_content: {} }, { headers: NO_STORE })
     })
 
     it('should call Yahoo when YAHOO_FIXTURES is not 1', async () => {
       fixtureEnv({ YAHOO_FIXTURES: 'true' })
-      mockAxiosGet.mockResolvedValue({ data: {} })
+      mockFetch.mockResolvedValue(createFetchResponse({}))
 
       await setup(PROFILE)
 
-      expect(mockAxiosGet).toHaveBeenCalled()
+      expect(mockFetch).toHaveBeenCalled()
     })
   })
 })

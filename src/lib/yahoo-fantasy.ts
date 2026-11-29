@@ -1,4 +1,3 @@
-import axios, { AxiosError } from 'axios';
 import { getSession } from 'next-auth/react';
 
 import type { PlayerFilterType, StatType } from '@/types/hooks';
@@ -31,21 +30,22 @@ export class YahooApiError extends Error {
   }
 }
 
-/** Network failures and 5xx can recover; 4xx (including 429) and parse errors won't */
+/** Network failures and 5xx can recover; 4xx (including 429) and validation errors won't */
 export function isTransientError(error: unknown): boolean {
   return error instanceof YahooApiError && (error.status === 0 || error.status >= 500);
 }
 
-function toYahooApiError(error: unknown): YahooApiError {
-  if (error instanceof AxiosError) {
-    const data: unknown = error.response?.data;
-    const code =
-      data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
-        ? data.error
-        : 'network_error';
-    return new YahooApiError(error.response?.status ?? 0, code);
+/** The proxy's `{ error: code }` body, or 'yahoo_error' when the body has no code */
+async function readErrorCode(response: Response): Promise<string> {
+  try {
+    const body: unknown = await response.json();
+    if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
+      return body.error;
+    }
+  } catch {
+    // Non-JSON error body
   }
-  return new YahooApiError(0, 'network_error');
+  return 'yahoo_error';
 }
 
 export class YahooFantasyAPI {
@@ -78,13 +78,22 @@ export class YahooFantasyAPI {
 
   // No token here: /api/yahoo reads it from the session cookie server-side
   private async send<T>(endpoint: string): Promise<T> {
+    let response: Response;
     try {
-      const response = await axios.get('/api/yahoo', {
-        params: { endpoint }
-      });
-      return response.data;
-    } catch (error) {
-      throw toYahooApiError(error);
+      response = await fetch(`/api/yahoo?${new URLSearchParams({ endpoint })}`);
+    } catch {
+      throw new YahooApiError(0, 'network_error');
+    }
+
+    if (!response.ok) {
+      throw new YahooApiError(response.status, await readErrorCode(response));
+    }
+
+    try {
+      return (await response.json()) as T;
+    } catch {
+      // The connection dropped partway through the body
+      throw new YahooApiError(0, 'network_error');
     }
   }
 

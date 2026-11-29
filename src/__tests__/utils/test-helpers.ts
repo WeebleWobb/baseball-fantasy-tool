@@ -127,3 +127,17 @@ export const createMockFile = (
   return file;
 };
 
+
+/**
+ * Minimal fetch Response for `global.fetch = jest.fn()` mocks.
+ * Pass a string body to simulate a non-JSON response (json() rejects).
+ */
+export const createFetchResponse = (body: unknown, status = 200): Response =>
+  ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: () =>
+      typeof body === 'string'
+        ? Promise.reject(new SyntaxError('Unexpected token'))
+        : Promise.resolve(body),
+  }) as unknown as Response;
