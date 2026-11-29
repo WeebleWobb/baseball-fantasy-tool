@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
-import axios, { AxiosError } from 'axios';
 import { getEnv } from '@/lib/schemas/env';
 import { logResponse } from '@/lib/schemas/dev-logger';
 import { isAllowedYahooEndpoint } from '@/lib/yahoo-endpoints';
@@ -33,25 +32,33 @@ export async function GET(request: NextRequest) {
     return errorResponse('endpoint_not_allowed', 400);
   }
 
+  let response: Response;
   try {
-    const response = await axios.get(`${YAHOO_FANTASY_BASE_URL}${endpoint}`, {
+    response = await fetch(`${YAHOO_FANTASY_BASE_URL}${endpoint}?format=json`, {
       headers: {
         'Authorization': `Bearer ${token.accessToken}`,
         'Accept': 'application/json',
-        'Content-Type': 'application/json',
       },
-      params: {
-        format: 'json'
-      }
+      cache: 'no-store',
     });
+  } catch {
+    return errorResponse('yahoo_error', 502);
+  }
 
-    // Log response in development for schema building
-    logResponse(endpoint, response.data);
-
-    return NextResponse.json(response.data);
-  } catch (error: unknown) {
-    const upstreamStatus = error instanceof AxiosError ? error.response?.status : undefined;
-    const status = upstreamStatus && PASSTHROUGH_STATUSES.has(upstreamStatus) ? upstreamStatus : 502;
+  if (!response.ok) {
+    const status = PASSTHROUGH_STATUSES.has(response.status) ? response.status : 502;
     return errorResponse('yahoo_error', status);
   }
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    return errorResponse('yahoo_error', 502);
+  }
+
+  // Log response in development for schema building
+  logResponse(endpoint, data);
+
+  return NextResponse.json(data);
 }
