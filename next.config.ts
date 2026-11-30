@@ -1,18 +1,22 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 import { buildSecurityHeaders } from './src/lib/security-headers';
 
-const nextConfig: NextConfig = {
-  images: {
-    remotePatterns: [{ protocol: 'https', hostname: 's.yimg.com' }],
-  },
-  async headers() {
-    return [
-      {
-        source: '/:path*',
-        headers: buildSecurityHeaders(process.env.NODE_ENV === 'development'),
-      },
-    ];
-  },
-};
+// A function config so the dev CSP follows the Next phase, not whatever NODE_ENV the shell has
+export default function nextConfig(phase: string): NextConfig {
+  const isDev = phase === PHASE_DEVELOPMENT_SERVER;
 
-export default nextConfig;
+  return {
+    images: {
+      remotePatterns: [{ protocol: 'https', hostname: 's.yimg.com' }],
+    },
+    async headers() {
+      return [
+        {
+          source: '/:path*',
+          headers: buildSecurityHeaders(isDev),
+        },
+      ];
+    },
+  };
+}
