@@ -6,6 +6,11 @@ export interface SecurityHeader {
 /**
  * Response headers applied to every route. Static (no nonces) so pages keep
  * static rendering; `'unsafe-eval'` is only allowed for the dev server.
+ *
+ * `script-src` still needs `'unsafe-inline'` for Next's inline scripts, so this
+ * CSP does not block injected inline scripts; a nonce-based CSP is future work.
+ * `form-action` allows Yahoo's OAuth host because NextAuth's built-in sign-in
+ * page (`/api/auth/signin`) posts a form that redirects there.
  */
 export function buildSecurityHeaders(isDev: boolean): SecurityHeader[] {
   const scriptSrc = isDev
@@ -21,7 +26,7 @@ export function buildSecurityHeaders(isDev: boolean): SecurityHeader[] {
     "connect-src 'self'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    "form-action 'self' https://api.login.yahoo.com",
     "object-src 'none'",
   ].join('; ');
 
