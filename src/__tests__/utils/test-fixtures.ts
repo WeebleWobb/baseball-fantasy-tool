@@ -327,14 +327,12 @@ export const mockGameResponse = {
 // Mock Session Data (for hook tests)
 export const mockSessionData = {
   authenticated: {
-    accessToken: 'test-access-token',
     user: { name: 'Test User' },
     expires: '2024-12-31',
   },
   unauthenticated: null,
   withError: {
     error: 'RefreshAccessTokenError',
-    accessToken: 'expired-token',
     user: { name: 'Test User' },
     expires: '2024-12-31',
   }

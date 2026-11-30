@@ -1,18 +1,17 @@
-import type { NextAuthOptions } from "next-auth";
+import type { NextAuthOptions, Session } from "next-auth";
 import type { OAuthConfig } from "next-auth/providers/oauth";
 import type { JWT } from "next-auth/jwt";
 import { jwtDecode } from "jwt-decode";
-import type { YahooProfile, ExtendedSession } from "@/types/auth";
+import type { YahooProfile } from "@/types/auth";
 import { parseYahooTokenResponse, yahooIdTokenSchema } from "@/lib/schemas/auth";
-
-declare module "next-auth" {
-  interface Session {
-    accessToken?: string;
-    refreshToken?: string;
-    expiresAt?: number;
-    error?: "RefreshAccessTokenError";
-  }
-}
+import { getEnv } from "@/lib/schemas/env";
+import {
+  YAHOO_TOKEN_URL,
+  YahooRefreshError,
+  isAccessTokenFresh,
+  refreshYahooAccessToken,
+  yahooBasicAuthHeader,
+} from "@/lib/yahoo-oauth";
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -29,15 +28,15 @@ export const authOptions: NextAuthOptions = {
         },
       },
       token: {
-        url: "https://api.login.yahoo.com/oauth2/get_token",
-        async request({ params, provider }) {
-          const redirectUri = `${process.env.NEXTAUTH_URL}/api/auth/callback/yahoo`;
+        url: YAHOO_TOKEN_URL,
+        async request({ params }) {
+          const redirectUri = `${getEnv().NEXTAUTH_URL}/api/auth/callback/yahoo`;
 
-          const response = await fetch("https://api.login.yahoo.com/oauth2/get_token", {
+          const response = await fetch(YAHOO_TOKEN_URL, {
             method: "POST",
             headers: {
               "Content-Type": "application/x-www-form-urlencoded",
-              Authorization: `Basic ${Buffer.from(`${provider.clientId}:${provider.clientSecret}`).toString("base64")}`,
+              Authorization: yahooBasicAuthHeader(),
             },
             body: new URLSearchParams({
               grant_type: "authorization_code",
@@ -88,53 +87,37 @@ export const authOptions: NextAuthOptions = {
         token.expiresAt = account.expires_at;
       }
 
-      // Return previous token if the access token has not expired yet
-      if (token.expiresAt && Date.now() < token.expiresAt * 1000) {
+      // Return previous token while it has more than the refresh buffer left
+      if (isAccessTokenFresh(token.expiresAt)) {
         return token;
       }
 
-      // Access token has expired, try to refresh it
+      // Access token is expired or about to expire, try to refresh it
       if (token.refreshToken) {
         try {
-          const response = await fetch("https://api.login.yahoo.com/oauth2/get_token", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/x-www-form-urlencoded",
-              Authorization: `Basic ${Buffer.from(`${process.env.YAHOO_CLIENT_ID}:${process.env.YAHOO_CLIENT_SECRET}`).toString("base64")}`,
-            },
-            body: new URLSearchParams({
-              grant_type: "refresh_token",
-              refresh_token: token.refreshToken,
-            }),
-          });
-
-          const data = await response.json();
-          const result = parseYahooTokenResponse(data);
-
-          if (!result.success) {
-            throw new Error(result.error.error_description || result.error.error);
-          }
-
+          const refreshed = await refreshYahooAccessToken(token.refreshToken);
           return {
             ...token,
-            accessToken: result.tokens.access_token,
-            refreshToken: result.tokens.refresh_token ?? token.refreshToken,
-            expiresAt: Math.floor(Date.now() / 1000 + result.tokens.expires_in),
+            accessToken: refreshed.accessToken,
+            refreshToken: refreshed.refreshToken ?? token.refreshToken,
+            expiresAt: refreshed.expiresAt,
+            error: undefined,
           };
         } catch (error) {
-          console.error("Error refreshing access token", error);
-          // The error property will be used client-side to handle the refresh token error
-          return { ...token, error: "RefreshAccessTokenError" as const };
+          if (error instanceof YahooRefreshError && error.terminal) {
+            // Yahoo rejected the refresh token; the client signs the user out
+            return { ...token, error: "RefreshAccessTokenError" as const };
+          }
+          // Transient failure (network, 429, 5xx): keep the current tokens so the next request retries
+          return token;
         }
       }
 
       return token;
     },
-    async session({ session, token }: { session: ExtendedSession; token: JWT }) {
-      // Send properties to the client
-      session.accessToken = token.accessToken;
-      session.refreshToken = token.refreshToken;
-      session.expiresAt = token.expiresAt;
+    async session({ session, token }: { session: Session; token: JWT }) {
+      // Tokens stay in the encrypted JWT cookie; only the refresh error reaches the client
+      session.error = token.error;
       return session;
     },
   },
@@ -153,10 +136,10 @@ export const authOptions: NextAuthOptions = {
             method: "POST",
             headers: {
               "Content-Type": "application/x-www-form-urlencoded",
-              Authorization: `Basic ${Buffer.from(`${process.env.YAHOO_CLIENT_ID}:${process.env.YAHOO_CLIENT_SECRET}`).toString("base64")}`,
+              Authorization: yahooBasicAuthHeader(),
             },
             body: new URLSearchParams({
-              token: token.accessToken as string,
+              token: token.accessToken,
             }),
           });
         } catch (error) {

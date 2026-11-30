@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSession, signOut } from 'next-auth/react';
 import { YahooFantasyAPI } from '@/lib/yahoo-fantasy';
@@ -14,19 +15,20 @@ const CACHE_DURATIONS = {
 } as const;
 
 export function useYahooFantasy() {
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
 
-  // Handle token refresh errors
-  if (session?.error === 'RefreshAccessTokenError') {
-    signOut({ redirect: true, callbackUrl: "/" });
-    return {
-      useUserInfo: () => ({ data: undefined, isLoading: false, error: new Error('Session expired') }),
-      usePlayers: () => ({ data: undefined, isLoading: false, error: new Error('Session expired') }),
-      usePlayersComprehensive: () => ({ data: undefined, isLoading: false, error: new Error('Session expired') }),
-    };
-  }
+  const refreshFailed = session?.error === 'RefreshAccessTokenError';
 
-  const api = session?.accessToken ? new YahooFantasyAPI(session.accessToken) : null;
+  // Sign out after render when Yahoo rejected the refresh token
+  useEffect(() => {
+    if (refreshFailed) {
+      signOut({ redirect: true, callbackUrl: "/" });
+    }
+  }, [refreshFailed]);
+
+  // No API while signed out or after a failed refresh, so every query stays disabled
+  // but the query hooks are still called on every render
+  const api = status === 'authenticated' && !refreshFailed ? new YahooFantasyAPI() : null;
 
   const useUserInfo = () => {
     return useQuery<UsersResponse | undefined>({

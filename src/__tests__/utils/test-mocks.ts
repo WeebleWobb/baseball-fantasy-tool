@@ -56,7 +56,6 @@ export const createMockYahooFantasyHook = (overrides: Partial<ReturnType<typeof 
  */
 export const createMockSessionAuthenticated = () => ({
   data: {
-    accessToken: 'test-access-token',
     user: { name: 'Test User' },
     expires: '2024-12-31'
   },
