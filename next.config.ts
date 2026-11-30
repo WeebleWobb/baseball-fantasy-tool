@@ -14,7 +14,7 @@ export default function nextConfig(phase: string): NextConfig {
       return [
         {
           source: '/:path*',
-          headers: buildSecurityHeaders(isDev),
+          headers: buildSecurityHeaders({ isDev, isPreview: process.env.VERCEL_ENV === 'preview' }),
         },
       ];
     },
