@@ -167,4 +167,91 @@ describe('Yahoo API Route', () => {
       expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 502, headers: NO_STORE })
     })
   })
+
+  describe('fixture mode', () => {
+    const fixtureEnv = (overrides: Record<string, string>) => {
+      jest.replaceProperty(process, 'env', { ...process.env, NODE_ENV: 'development', YAHOO_FIXTURES: '1', ...overrides })
+    }
+
+    afterEach(() => {
+      jest.restoreAllMocks()
+    })
+
+    it('should serve generated data without calling Yahoo', async () => {
+      fixtureEnv({})
+
+      await setup(PLAYERS)
+
+      expect(mockAxiosGet).not.toHaveBeenCalled()
+      const [data, init] = mockNextResponseJson.mock.calls[0]
+      expect(JSON.stringify(data)).toContain('Fixture Slugger')
+      expect(init).toEqual({ headers: NO_STORE })
+    })
+
+    it('should still return 401 without a session', async () => {
+      fixtureEnv({})
+
+      await setup(PROFILE, null)
+
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'unauthorized' }, { status: 401, headers: NO_STORE })
+    })
+
+    it('should still return 400 for disallowed endpoints', async () => {
+      fixtureEnv({})
+
+      await setup('/league/469.l.1/teams')
+
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'endpoint_not_allowed' }, { status: 400, headers: NO_STORE })
+    })
+
+    it('should return 404 yahoo_error when there is no fixture for the path', async () => {
+      fixtureEnv({})
+
+      await setup('/game/123/players;start=0;count=25;sort=AR;status=A;position=B/stats')
+
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 404, headers: NO_STORE })
+      expect(mockAxiosGet).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['403', 403],
+      ['429', 429],
+      ['500', 502],
+    ])('should simulate YAHOO_FIXTURES_STATUS=%s as %i yahoo_error', async (simulated, status) => {
+      fixtureEnv({ YAHOO_FIXTURES_STATUS: simulated })
+
+      await setup(GAMES)
+
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status, headers: NO_STORE })
+      expect(mockAxiosGet).not.toHaveBeenCalled()
+    })
+
+    it('should ignore a non-numeric YAHOO_FIXTURES_STATUS', async () => {
+      fixtureEnv({ YAHOO_FIXTURES_STATUS: 'off' })
+
+      await setup(PROFILE)
+
+      const [data] = mockNextResponseJson.mock.calls[0]
+      expect(JSON.stringify(data)).toContain('Fixture User')
+    })
+
+    it.each(['production', 'test'])('should call Yahoo when NODE_ENV is %s', async (nodeEnv) => {
+      fixtureEnv({ NODE_ENV: nodeEnv, YAHOO_FIXTURES_STATUS: '403' })
+      mockAxiosGet.mockResolvedValue({ data: { fantasy_content: {} } })
+
+      await setup(PROFILE)
+
+      expect(mockAxiosGet).toHaveBeenCalled()
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ fantasy_content: {} }, { headers: NO_STORE })
+    })
+
+    it('should call Yahoo when YAHOO_FIXTURES is not 1', async () => {
+      fixtureEnv({ YAHOO_FIXTURES: 'true' })
+      mockAxiosGet.mockResolvedValue({ data: {} })
+
+      await setup(PROFILE)
+
+      expect(mockAxiosGet).toHaveBeenCalled()
+    })
+  })
 })

@@ -19,6 +19,29 @@ function errorResponse(error: ProxyErrorCode, status: number) {
   return NextResponse.json({ error }, { status, headers: NO_STORE_HEADERS });
 }
 
+function upstreamErrorResponse(upstreamStatus: number | undefined) {
+  const status = upstreamStatus && PASSTHROUGH_STATUSES.has(upstreamStatus) ? upstreamStatus : 502;
+  return errorResponse('yahoo_error', status);
+}
+
+// Local development only: answer from generated data instead of Yahoo (see src/app/api/CLAUDE.md)
+function isFixtureMode() {
+  return process.env.NODE_ENV === 'development' && process.env.YAHOO_FIXTURES === '1';
+}
+
+async function fixtureResponse(path: string) {
+  const simulatedStatus = Number(process.env.YAHOO_FIXTURES_STATUS);
+  if (Number.isInteger(simulatedStatus) && simulatedStatus > 0) {
+    return upstreamErrorResponse(simulatedStatus);
+  }
+
+  // Loaded only in fixture mode so production code paths never import it
+  const { getFixtureResponse } = await import('@/lib/dev-fixtures/yahoo-fixtures');
+  const data = getFixtureResponse(path);
+
+  return data ? NextResponse.json(data, { headers: NO_STORE_HEADERS }) : errorResponse('yahoo_error', 404);
+}
+
 export async function GET(request: NextRequest) {
   const token = await getToken({ req: request, secret: getEnv().NEXTAUTH_SECRET });
 
@@ -35,6 +58,10 @@ export async function GET(request: NextRequest) {
 
   if (!path) {
     return errorResponse('endpoint_not_allowed', 400);
+  }
+
+  if (isFixtureMode()) {
+    return fixtureResponse(path);
   }
 
   try {
@@ -54,8 +81,6 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(response.data, { headers: NO_STORE_HEADERS });
   } catch (error: unknown) {
-    const upstreamStatus = error instanceof AxiosError ? error.response?.status : undefined;
-    const status = upstreamStatus && PASSTHROUGH_STATUSES.has(upstreamStatus) ? upstreamStatus : 502;
-    return errorResponse('yahoo_error', status);
+    return upstreamErrorResponse(error instanceof AxiosError ? error.response?.status : undefined);
   }
 }
