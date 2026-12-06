@@ -56,6 +56,25 @@ export default tseslint.config(
     },
   },
   {
+    // Schemas must import the jitless-configured `z`, or Zod's eval probe
+    // reports CSP violations in the browser (see src/lib/schemas/zod.ts).
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/lib/schemas/zod.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "zod",
+              message: "Import { z } from '@/lib/schemas/zod' so jitless mode is set first.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Node.js files
     files: ["server.js", "jest.config.js", "jest.setup.js"],
     languageOptions: {
