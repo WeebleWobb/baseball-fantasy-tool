@@ -45,7 +45,7 @@ describe('buildSecurityHeaders', () => {
       const { directive } = setup();
       expect(directive('frame-ancestors')).toBe("frame-ancestors 'none'");
       expect(directive('base-uri')).toBe("base-uri 'self'");
-      expect(directive('form-action')).toBe("form-action 'self' https://api.login.yahoo.com");
+      expect(directive('form-action')).toBe("form-action 'self'");
       expect(directive('object-src')).toBe("object-src 'none'");
       expect(directive('frame-src')).toBeUndefined();
     });

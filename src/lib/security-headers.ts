@@ -19,8 +19,9 @@ const VERCEL_TOOLBAR = 'https://vercel.live';
  *
  * `script-src` still needs `'unsafe-inline'` for Next's inline scripts, so this
  * CSP does not block injected inline scripts; a nonce-based CSP is future work.
- * `form-action` allows Yahoo's OAuth host because NextAuth's built-in sign-in
- * page (`/api/auth/signin`) posts a form that redirects there.
+ * `form-action 'self'` holds because `pages.signIn` replaces NextAuth's
+ * built-in sign-in form, whose POST redirects through Yahoo's login hosts.
+ * Sign-in now starts from `signIn()` in client JS, which `form-action` doesn't cover.
  */
 export function buildSecurityHeaders({ isDev = false, isPreview = false }: SecurityHeaderOptions = {}): SecurityHeader[] {
   const directive = (name: string, sources: (string | false)[]) =>
@@ -37,7 +38,7 @@ export function buildSecurityHeaders({ isDev = false, isPreview = false }: Secur
     isPreview && directive('frame-src', ["'self'", VERCEL_TOOLBAR]),
     "frame-ancestors 'none'",
     "base-uri 'self'",
-    "form-action 'self' https://api.login.yahoo.com",
+    "form-action 'self'",
     "object-src 'none'",
   ].filter(Boolean).join('; ');
 

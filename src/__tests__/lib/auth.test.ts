@@ -6,6 +6,12 @@ import type { JWT } from 'next-auth/jwt'
 import { authOptions } from '@/lib/auth'
 import { isAccessTokenFresh, refreshYahooAccessToken, YahooRefreshError } from '@/lib/yahoo-oauth'
 
+describe('authOptions pages', () => {
+  it('should replace the built-in sign-in form with the app page', () => {
+    expect(authOptions.pages).toEqual({ signIn: '/auth/signin', error: '/auth/error' })
+  })
+})
+
 describe('authOptions session callback', () => {
   const token: JWT = {
     accessToken: 'secret-access',
