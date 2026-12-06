@@ -31,7 +31,7 @@ export function buildSecurityHeaders({ isDev = false, isPreview = false }: Secur
     "default-src 'self'",
     directive('script-src', ["'self'", "'unsafe-inline'", isDev && "'unsafe-eval'", isPreview && VERCEL_TOOLBAR]),
     directive('style-src', ["'self'", "'unsafe-inline'", 'https://s.yimg.com', 'https://s1.yimg.com', isPreview && VERCEL_TOOLBAR]),
-    directive('img-src', ["'self'", 'data:', 'https:', 'https://s.yimg.com', isPreview && 'blob:']),
+    directive('img-src', ["'self'", 'data:', 'https:', isPreview && 'blob:']),
     directive('font-src', ["'self'", 'data:', 'https://s.yimg.com', 'https://s1.yimg.com', isPreview && VERCEL_TOOLBAR, isPreview && 'https://assets.vercel.com']),
     // Safari before 15.4 doesn't match ws/wss against 'self', so allow the HMR socket explicitly
     directive('connect-src', ["'self'", isDev && 'ws:', isDev && 'wss:', isPreview && VERCEL_TOOLBAR, isPreview && 'wss://ws-us3.pusher.com']),

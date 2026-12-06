@@ -25,6 +25,10 @@ describe('buildSecurityHeaders', () => {
       expect(setup().directive('connect-src')).toBe("connect-src 'self'");
     });
 
+    it('should allow images from self, data URIs, and any HTTPS host in production', () => {
+      expect(setup().directive('img-src')).toBe("img-src 'self' data: https:");
+    });
+
     it('should allow the HMR WebSocket in development', () => {
       expect(setup({ isDev: true }).directive('connect-src')).toBe("connect-src 'self' ws: wss:");
     });
