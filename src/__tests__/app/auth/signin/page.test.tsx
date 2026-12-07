@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react'
-import { useSession } from 'next-auth/react'
+import { render, screen, fireEvent } from '@testing-library/react'
+import { useSession, signIn } from 'next-auth/react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import SignInPage from '@/app/auth/signin/page'
 
@@ -43,10 +43,37 @@ describe('SignInPage', () => {
     expect(screen.getByRole('alert')).toHaveTextContent("Yahoo sign-in was canceled or didn't finish. Try again.")
   })
 
-  it('should send a signed-in user to the home page', () => {
+  it.each(['loading', 'authenticated'])('should hide the sign-in button while the session is %s', (status) => {
+    setup({ status })
+
+    expect(screen.getByText('Loading...')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sign in with Yahoo' })).not.toBeInTheDocument()
+  })
+
+  it('should send a signed-in user to the home page without a callback URL', () => {
     setup({ status: 'authenticated' })
 
     expect(mockReplace).toHaveBeenCalledWith('/')
+  })
+
+  it('should send a signed-in user to a same-origin callback URL', () => {
+    setup({ status: 'authenticated', query: 'callbackUrl=%2Fdraft-list' })
+
+    expect(mockReplace).toHaveBeenCalledWith('/draft-list')
+  })
+
+  it('should send a signed-in user home when the callback URL is on another origin', () => {
+    setup({ status: 'authenticated', query: 'callbackUrl=https%3A%2F%2Fevil.example%2Fphish' })
+
+    expect(mockReplace).toHaveBeenCalledWith('/')
+  })
+
+  it('should pass the same-origin callback path to sign-in', () => {
+    setup({ query: `callbackUrl=${encodeURIComponent(`${window.location.origin}/draft-list`)}` })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in with Yahoo' }))
+
+    expect(signIn).toHaveBeenCalledWith('yahoo', { callbackUrl: '/draft-list' })
   })
 
   it('should not redirect while signed out', () => {

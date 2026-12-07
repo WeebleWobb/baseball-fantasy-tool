@@ -2,6 +2,7 @@
 
 import { useSession } from "next-auth/react";
 import { useYahooFantasy } from "@/hooks/use-yahoo-fantasy";
+import { LoadingScreen } from "@/components/loading-screen";
 import { SignInScreen } from "@/components/sign-in-screen";
 
 interface AuthGuardProps {
@@ -14,11 +15,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
   const { isLoading: isLoadingUserInfo } = useUserInfo();
 
   if (status === "loading" || isLoadingUserInfo) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="animate-pulse">Loading...</div>
-      </div>
-    );
+    return <LoadingScreen />;
   }
 
   if (!session) {

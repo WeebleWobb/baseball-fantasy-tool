@@ -26,6 +26,23 @@ describe('SignInScreen', () => {
     expect(signIn).toHaveBeenCalledWith('yahoo', { callbackUrl: '/' })
   })
 
+  it('should return to the given callback path after sign-in', () => {
+    render(<SignInScreen callbackUrl="/draft-list" />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in with Yahoo' }))
+
+    expect(signIn).toHaveBeenCalledWith('yahoo', { callbackUrl: '/draft-list' })
+  })
+
+  it.each(['toString', 'constructor', '__proto__', 'hasOwnProperty'])(
+    'should show the generic message for the Object.prototype key %s',
+    (error) => {
+      render(<SignInScreen error={error} />)
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong while signing in. Try again.')
+    }
+  )
+
   it.each([
     ['OAuthSignin', "We couldn't start Yahoo sign-in. Try again."],
     ['OAuthCallback', "Yahoo sign-in was canceled or didn't finish. Try again."],

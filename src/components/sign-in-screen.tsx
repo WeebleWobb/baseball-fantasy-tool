@@ -14,13 +14,21 @@ const SIGN_IN_ERROR_MESSAGES: Record<string, string> = {
 
 const DEFAULT_SIGN_IN_ERROR = "Something went wrong while signing in. Try again.";
 
+function getErrorMessage(error: string | null | undefined): string | null {
+  if (!error) return null;
+  // Own keys only: `?error=toString` must not resolve to Object.prototype members
+  return Object.hasOwn(SIGN_IN_ERROR_MESSAGES, error) ? SIGN_IN_ERROR_MESSAGES[error] : DEFAULT_SIGN_IN_ERROR;
+}
+
 interface SignInScreenProps {
   /** NextAuth error code from the `error` query parameter. */
   error?: string | null;
+  /** Same-origin path to return to after sign-in. */
+  callbackUrl?: string;
 }
 
-export function SignInScreen({ error }: SignInScreenProps) {
-  const errorMessage = error ? SIGN_IN_ERROR_MESSAGES[error] ?? DEFAULT_SIGN_IN_ERROR : null;
+export function SignInScreen({ error, callbackUrl = '/' }: SignInScreenProps) {
+  const errorMessage = getErrorMessage(error);
 
   return (
     <div className="flex min-h-screen items-center justify-center">
@@ -34,7 +42,7 @@ export function SignInScreen({ error }: SignInScreenProps) {
         )}
         <Button
           className="cursor-pointer w-full bg-[#7d2eff] py-3"
-          onClick={() => signIn('yahoo', { callbackUrl: '/' })}
+          onClick={() => signIn('yahoo', { callbackUrl })}
         >
           Sign in with Yahoo
         </Button>
