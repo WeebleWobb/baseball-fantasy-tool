@@ -70,6 +70,12 @@ export default tseslint.config(
               message: "Import { z } from '@/lib/schemas/zod' so jitless mode is set first.",
             },
           ],
+          patterns: [
+            {
+              group: ["zod/*"],
+              message: "Import { z } from '@/lib/schemas/zod' so jitless mode is set first.",
+            },
+          ],
         },
       ],
     },
