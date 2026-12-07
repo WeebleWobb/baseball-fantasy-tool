@@ -117,7 +117,7 @@ describe('Home Page', () => {
 
     renderWithProviders()
 
-    const signInButton = screen.getByRole('button', { name: /sign in with yahoo/i })
+    const signInButton = screen.getByRole('button', { name: 'Sign In With Yahoo' })
     fireEvent.click(signInButton)
 
     expect(mockSignIn).toHaveBeenCalledWith('yahoo', { callbackUrl: '/' })

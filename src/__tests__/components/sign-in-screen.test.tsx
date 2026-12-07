@@ -21,7 +21,7 @@ describe('SignInScreen', () => {
   it('should start Yahoo sign-in from client JS when the button is clicked', () => {
     render(<SignInScreen />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in with Yahoo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In With Yahoo' }))
 
     expect(signIn).toHaveBeenCalledWith('yahoo', { callbackUrl: '/' })
   })
@@ -29,7 +29,7 @@ describe('SignInScreen', () => {
   it('should return to the given callback path after sign-in', () => {
     render(<SignInScreen callbackUrl="/draft-list" />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in with Yahoo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In With Yahoo' }))
 
     expect(signIn).toHaveBeenCalledWith('yahoo', { callbackUrl: '/draft-list' })
   })

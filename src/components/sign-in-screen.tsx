@@ -44,7 +44,7 @@ export function SignInScreen({ error, callbackUrl = '/' }: SignInScreenProps) {
           className="cursor-pointer w-full bg-[#7d2eff] py-3"
           onClick={() => signIn('yahoo', { callbackUrl })}
         >
-          Sign in with Yahoo
+          Sign In With Yahoo
         </Button>
       </div>
     </div>

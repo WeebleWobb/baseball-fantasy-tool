@@ -33,7 +33,7 @@ describe('SignInPage', () => {
   it('should render the sign-in button', () => {
     setup()
 
-    expect(screen.getByRole('button', { name: 'Sign in with Yahoo' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign In With Yahoo' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -47,7 +47,7 @@ describe('SignInPage', () => {
     setup({ status })
 
     expect(screen.getByText('Loading...')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Sign in with Yahoo' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sign In With Yahoo' })).not.toBeInTheDocument()
   })
 
   it('should send a signed-in user to the home page without a callback URL', () => {
@@ -71,7 +71,7 @@ describe('SignInPage', () => {
   it('should pass the same-origin callback path to sign-in', () => {
     setup({ query: `callbackUrl=${encodeURIComponent(`${window.location.origin}/draft-list`)}` })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in with Yahoo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In With Yahoo' }))
 
     expect(signIn).toHaveBeenCalledWith('yahoo', { callbackUrl: '/draft-list' })
   })
