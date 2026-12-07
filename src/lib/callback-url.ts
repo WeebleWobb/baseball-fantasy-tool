@@ -10,7 +10,10 @@ export function toSameOriginPath(callbackUrl: string | null, origin: string): st
   try {
     const url = new URL(callbackUrl, origin);
     if (url.origin !== origin) return '/';
-    return `${url.pathname}${url.search}${url.hash}`;
+    const path = `${url.pathname}${url.search}${url.hash}`;
+    // A same-origin URL can still have a path like //evil.example (or /\evil.example,
+    // which URL normalizes to it); router.replace would treat that as another host
+    return path.startsWith('//') ? '/' : path;
   } catch {
     return '/';
   }

@@ -20,6 +20,8 @@ describe('toSameOriginPath', () => {
     'http://localhost:3000/draft-list',
     'javascript:alert(1)',
     'https://localhost:3000.evil.example/',
+    `${ORIGIN}//evil.example/phish`,
+    `${ORIGIN}/\\evil.example/phish`,
   ])('should reject %p', (callbackUrl) => {
     expect(toSameOriginPath(callbackUrl, ORIGIN)).toBe('/')
   })
