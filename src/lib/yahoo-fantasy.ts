@@ -1,4 +1,5 @@
 import axios, { AxiosError } from 'axios';
+import { getSession } from 'next-auth/react';
 
 import type { PlayerFilterType, StatType } from '@/types/hooks';
 import type { YahooPlayerStats } from '@/types/yahoo-fantasy';
@@ -13,6 +14,10 @@ import {
 /** Players per Yahoo request; the proxy allowlist caps `count` at 25 */
 const PLAYERS_PAGE_SIZE = 25;
 
+/** Extra attempts for a pool page that failed with a transient error */
+const PAGE_RETRIES = 2;
+const PAGE_RETRY_DELAY_MS = 1000;
+
 /** A failed /api/yahoo call: HTTP status (0 for network failures) and the proxy's error code */
 export class YahooApiError extends Error {
   readonly status: number;
@@ -24,6 +29,11 @@ export class YahooApiError extends Error {
     this.status = status;
     this.code = code;
   }
+}
+
+/** Network failures and 5xx can recover; 4xx (including 429) and parse errors won't */
+export function isTransientError(error: unknown): boolean {
+  return error instanceof YahooApiError && (error.status === 0 || error.status >= 500);
 }
 
 function toYahooApiError(error: unknown): YahooApiError {
@@ -40,9 +50,34 @@ function toYahooApiError(error: unknown): YahooApiError {
 
 export class YahooFantasyAPI {
   private readonly gameKeys: Map<string, string> = new Map();
+  private sessionRefresh: Promise<unknown> | null = null;
+
+  /**
+   * Fetching the session is what refreshes an expired Yahoo token in the cookie.
+   * Concurrent requests share one refresh.
+   */
+  private refreshSession(): Promise<unknown> {
+    this.sessionRefresh ??= getSession().finally(() => {
+      this.sessionRefresh = null;
+    });
+    return this.sessionRefresh;
+  }
+
+  private async request<T>(endpoint: string): Promise<T> {
+    try {
+      return await this.send<T>(endpoint);
+    } catch (error) {
+      // Yahoo rejected the token (it expires while a tab stays focused): refresh it and try once more
+      if (error instanceof YahooApiError && error.status === 401 && error.code === 'yahoo_error') {
+        await this.refreshSession();
+        return this.send<T>(endpoint);
+      }
+      throw error;
+    }
+  }
 
   // No token here: /api/yahoo reads it from the session cookie server-side
-  private async request<T>(endpoint: string): Promise<T> {
+  private async send<T>(endpoint: string): Promise<T> {
     try {
       const response = await axios.get('/api/yahoo', {
         params: { endpoint }
@@ -194,9 +229,21 @@ export class YahooFantasyAPI {
     return this.transformPlayersResponse(response);
   }
 
+  private async getPlayersPage(options: Parameters<YahooFantasyAPI['getMLBPlayers']>[0]): Promise<YahooPlayerStats[]> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.getMLBPlayers(options);
+      } catch (error) {
+        if (attempt >= PAGE_RETRIES || !isTransientError(error)) throw error;
+        await new Promise((resolve) => setTimeout(resolve, PAGE_RETRY_DELAY_MS * 2 ** attempt));
+      }
+    }
+  }
+
   /**
    * The top `limit` players by Yahoo actual rank (sort=AR), 25 per request.
-   * No retries here: React Query owns retrying the whole pool.
+   * Transient failures retry only the failed page, so pages already loaded are
+   * kept. React Query doesn't retry the pool on top of this.
    */
   async getMLBPlayerPool(options: { playerType?: PlayerFilterType; statType?: StatType; seasonYear?: 'current' | 'last'; limit: number }): Promise<YahooPlayerStats[]> {
     const { playerType = 'ALL_BATTERS', statType = 'season', seasonYear = 'current', limit } = options;
@@ -204,7 +251,7 @@ export class YahooFantasyAPI {
 
     while (players.length < limit) {
       const count = Math.min(PLAYERS_PAGE_SIZE, limit - players.length);
-      const page = await this.getMLBPlayers({
+      const page = await this.getPlayersPage({
         start: players.length,
         count,
         playerType,

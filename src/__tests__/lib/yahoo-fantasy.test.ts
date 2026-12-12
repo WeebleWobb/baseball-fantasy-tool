@@ -11,6 +11,9 @@ import {
 } from '@/__tests__/utils/test-helpers'
 import { BATTING_STAT_IDS } from '@/lib/constants'
 import axios, { AxiosError, type AxiosResponse } from 'axios'
+import { getSession } from 'next-auth/react'
+
+jest.mock('next-auth/react', () => ({ getSession: jest.fn() }))
 
 // Mock axios.get only; keep the real AxiosError for instanceof checks
 jest.mock('axios', () => {
@@ -18,6 +21,9 @@ jest.mock('axios', () => {
   return { __esModule: true, ...actual, default: { ...actual.default, get: jest.fn() } }
 })
 const mockedAxios = axios as jest.Mocked<typeof axios>
+
+const proxyError = (status: number, error = 'yahoo_error') =>
+  new AxiosError('Request failed', undefined, undefined, undefined, { status, data: { error } } as AxiosResponse)
 
 describe('YahooFantasyAPI', () => {
   let api: YahooFantasyAPI
@@ -306,6 +312,84 @@ describe('YahooFantasyAPI', () => {
         code: 'yahoo_error',
       })
       expect(playerEndpoints()).toHaveLength(1)
+    })
+
+    describe('when a page fails with a transient error', () => {
+      beforeEach(() => {
+        jest.useFakeTimers()
+      })
+
+      afterEach(() => {
+        jest.useRealTimers()
+      })
+
+      it('should retry only that page and keep the pages already loaded', async () => {
+        mockedAxios.get
+          .mockResolvedValueOnce({ data: mockGameResponse })
+          .mockResolvedValueOnce({ data: page(25) })
+          .mockRejectedValueOnce(proxyError(502))
+          .mockResolvedValueOnce({ data: page(5, 25) })
+
+        const pool = api.getMLBPlayerPool({ limit: 500 })
+        await jest.runAllTimersAsync()
+
+        expect(await pool).toHaveLength(30)
+        const starts = playerEndpoints().map((endpoint) => endpoint.match(/start=(\d+)/)?.[1])
+        expect(starts).toEqual(['0', '25', '25'])
+      })
+
+      it('should give up after two retries', async () => {
+        mockedAxios.get.mockResolvedValueOnce({ data: mockGameResponse })
+        for (let i = 0; i < 3; i++) mockedAxios.get.mockRejectedValueOnce(proxyError(502))
+
+        const pool = expect(api.getMLBPlayerPool({ limit: 500 })).rejects.toMatchObject({ status: 502 })
+        await jest.runAllTimersAsync()
+        await pool
+
+        expect(playerEndpoints()).toHaveLength(3)
+      })
+    })
+  })
+
+  describe('when Yahoo rejects an expired token', () => {
+    const mockGetSession = jest.mocked(getSession)
+
+    beforeEach(() => {
+      mockedAxios.get.mockReset()
+      mockGetSession.mockResolvedValue(null)
+    })
+
+    it('should refresh the session and try once more', async () => {
+      mockedAxios.get.mockRejectedValueOnce(proxyError(401)).mockResolvedValueOnce({ data: mockUserInfo })
+
+      await expect(api.getUserInfo()).resolves.toEqual(mockUserInfo)
+      expect(mockGetSession).toHaveBeenCalledTimes(1)
+    })
+
+    it('should share one refresh between concurrent requests', async () => {
+      mockedAxios.get
+        .mockRejectedValueOnce(proxyError(401))
+        .mockRejectedValueOnce(proxyError(401))
+        .mockResolvedValue({ data: mockUserInfo })
+
+      await Promise.all([api.getUserInfo(), api.getUserInfo()])
+
+      expect(mockGetSession).toHaveBeenCalledTimes(1)
+    })
+
+    it('should surface the error when the second attempt also fails', async () => {
+      mockedAxios.get.mockRejectedValue(proxyError(401))
+
+      await expect(api.getUserInfo()).rejects.toMatchObject({ status: 401 })
+      expect(mockedAxios.get).toHaveBeenCalledTimes(2)
+    })
+
+    it('should not refresh for a signed-out session', async () => {
+      mockedAxios.get.mockRejectedValue(proxyError(401, 'unauthorized'))
+
+      await expect(api.getUserInfo()).rejects.toMatchObject({ code: 'unauthorized' })
+      expect(mockGetSession).not.toHaveBeenCalled()
+      expect(mockedAxios.get).toHaveBeenCalledTimes(1)
     })
   })
 })

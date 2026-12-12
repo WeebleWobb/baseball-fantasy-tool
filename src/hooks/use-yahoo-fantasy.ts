@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
-import { YahooApiError, YahooFantasyAPI } from '@/lib/yahoo-fantasy';
+import { YahooFantasyAPI, isTransientError } from '@/lib/yahoo-fantasy';
 import { PLAYER_POOL_LIMITS } from '@/lib/constants';
 import type { StatType } from '@/types/hooks';
 import type { YahooPlayerStats } from '@/types/yahoo-fantasy';
@@ -17,14 +17,9 @@ const CACHE_DURATIONS = {
 // Holds no user data: tokens stay server-side behind /api/yahoo.
 const api = new YahooFantasyAPI();
 
-/** 4xx from the proxy (unauthorized, not allowed, Yahoo 403/404/429): retrying won't help */
-export function isClientError(error: unknown): boolean {
-  return error instanceof YahooApiError && error.status >= 400 && error.status < 500;
-}
-
-/** React Query retry predicate: at most two retries, none for client errors */
+/** React Query retry predicate: at most two retries, only for errors that can recover */
 export function shouldRetry(failureCount: number, error: unknown): boolean {
-  return failureCount < 2 && !isClientError(error);
+  return failureCount < 2 && isTransientError(error);
 }
 
 const retryDelay = (attemptIndex: number) => Math.min(1000 * 2 ** attemptIndex, 30000);
@@ -75,7 +70,7 @@ export function usePlayerPool({ playerType, statType, seasonYear, enabled = true
     staleTime: CACHE_DURATIONS.HOUR * 4,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    retry: shouldRetry,
-    retryDelay,
+    // getMLBPlayerPool retries failed pages itself; retrying here would restart the pool
+    retry: false,
   });
 }

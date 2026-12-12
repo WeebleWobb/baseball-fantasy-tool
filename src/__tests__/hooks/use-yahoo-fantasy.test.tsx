@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReactNode } from 'react'
-import { useUserInfo, usePlayerPool, isClientError, shouldRetry } from '@/hooks/use-yahoo-fantasy'
+import { useUserInfo, usePlayerPool, shouldRetry } from '@/hooks/use-yahoo-fantasy'
 import { YahooFantasyAPI, YahooApiError } from '@/lib/yahoo-fantasy'
 import { PLAYER_POOL_LIMITS } from '@/lib/constants'
 import { mockUserInfo, mockPlayersSimple } from '@/__tests__/utils/test-fixtures'
@@ -23,7 +23,7 @@ jest.mock('next-auth/react', () => ({
 jest.mock('@/lib/yahoo-fantasy', () => {
   const actual = jest.requireActual('@/lib/yahoo-fantasy')
   const api = { getUserInfo: jest.fn(), getMLBPlayerPool: jest.fn() }
-  return { YahooApiError: actual.YahooApiError, YahooFantasyAPI: jest.fn(() => api) }
+  return { ...actual, YahooFantasyAPI: jest.fn(() => api) }
 })
 
 const mockApi = new YahooFantasyAPI() as unknown as jest.Mocked<Pick<YahooFantasyAPI, 'getUserInfo' | 'getMLBPlayerPool'>>
@@ -116,15 +116,16 @@ describe('use-yahoo-fantasy hooks', () => {
     })
   })
 
-  describe('retry policy', () => {
-    it('should treat only 4xx YahooApiErrors as client errors', () => {
-      expect(isClientError(new YahooApiError(403, 'yahoo_error'))).toBe(true)
-      expect(isClientError(new YahooApiError(429, 'yahoo_error'))).toBe(true)
-      expect(isClientError(new YahooApiError(502, 'yahoo_error'))).toBe(false)
-      expect(isClientError(new YahooApiError(0, 'network_error'))).toBe(false)
-      expect(isClientError(new Error('parse failed'))).toBe(false)
-    })
+  it('should leave pool retries to the API so pages already loaded are kept', async () => {
+    mockApi.getMLBPlayerPool.mockRejectedValue(new YahooApiError(502, 'yahoo_error'))
 
+    const { result } = renderPool()
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(mockApi.getMLBPlayerPool).toHaveBeenCalledTimes(1)
+  })
+
+  describe('retry policy', () => {
     it('should retry server and network errors at most twice', () => {
       const serverError = new YahooApiError(502, 'yahoo_error')
 
@@ -133,8 +134,12 @@ describe('use-yahoo-fantasy hooks', () => {
       expect(shouldRetry(2, serverError)).toBe(false)
     })
 
-    it('should never retry client errors', () => {
-      expect(shouldRetry(0, new YahooApiError(401, 'session_expired'))).toBe(false)
+    it.each([
+      ['a 401', new YahooApiError(401, 'session_expired')],
+      ['a 429', new YahooApiError(429, 'yahoo_error')],
+      ['a validation error', new Error('parse failed')],
+    ])('should never retry %s', (_, error) => {
+      expect(shouldRetry(0, error)).toBe(false)
     })
   })
 })
