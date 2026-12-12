@@ -584,6 +584,24 @@ describe('DraftListBuilder', () => {
       expect(importPlayers).toHaveBeenCalledWith([{ ...outsidePool, originalRank: 1 }], 'replace');
     });
 
+    it.each([
+      ['a multi-word first name', 'Juan Carlos Smith', 'Juan Smith'],
+      ['a suffix', 'Luis Garcia Jr.', 'L Garcia'],
+    ])('should match a draft list player outside the pools who has %s', async (_case, storedName, csvName) => {
+      const outsidePool: StoredDraftPlayer = {
+        player_key: 'mlb.p.620', name: storedName, team: 'ORC', position: 'OF', originalRank: 620,
+      };
+      mockPools({ data: mockMixedPlayersWithRank }, { data: mockMixedPlayersWithRank });
+      const { importPlayers } = setupDraftListMock([outsidePool]);
+      renderBuilder();
+
+      await userEvent.click(screen.getByLabelText('Replace existing list'));
+      await uploadCsv(`${csvName},ORC\nSomeone Else Jr.,ORC`);
+      await userEvent.click(await screen.findByRole('button', { name: 'Import 1 Player' }));
+
+      expect(importPlayers).toHaveBeenCalledWith([{ ...outsidePool, originalRank: 1 }], 'replace');
+    });
+
     it('should retry only the pool that failed', async () => {
       const refetchBatters = jest.fn();
       const refetchPitchers = jest.fn();
