@@ -29,19 +29,29 @@ export function DraftListBuilder({
   } = useDraftList();
 
   // Last season's pools for import matching
-  const { data: batters, error: battersError } = usePlayerPool({
+  const batterPool = usePlayerPool({
     playerType: 'ALL_BATTERS',
     statType: 'season',
     seasonYear: 'last',
   });
 
-  const { data: pitchers, error: pitchersError } = usePlayerPool({
+  const pitcherPool = usePlayerPool({
     playerType: 'ALL_PITCHERS',
     statType: 'season',
     seasonYear: 'last',
   });
 
-  const poolError = Boolean(battersError || pitchersError);
+  const batters = batterPool.data;
+  const pitchers = pitcherPool.data;
+
+  // Matching needs both pools. A pool that has data stays usable even if a refetch fails.
+  const missingPools = [batterPool, pitcherPool].filter((pool) => !pool.data);
+  const poolLoading = missingPools.some((pool) => pool.isFetching);
+  const poolError = !poolLoading && missingPools.some((pool) => pool.error);
+
+  const handleRetryPools = () => {
+    missingPools.forEach((pool) => void pool.refetch());
+  };
 
   // Combine batters and pitchers with rank info for import matching
   const availablePlayers = React.useMemo<PlayerWithRank[]>(() => {
@@ -100,7 +110,9 @@ export function DraftListBuilder({
         availablePlayers={availablePlayers}
         existingPlayerKeys={draftedKeys}
         onImport={importPlayers}
+        poolLoading={poolLoading}
         poolError={poolError}
+        onRetryPools={handleRetryPools}
       />
     </>
   );

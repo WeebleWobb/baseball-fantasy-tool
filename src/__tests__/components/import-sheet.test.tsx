@@ -353,10 +353,21 @@ describe('ImportSheet', () => {
       render(<ImportSheet {...defaultProps} availablePlayers={[]} poolError />);
 
       const dropZone = screen.getByText('Drag & drop CSV file here').parentElement!;
-      fireEvent.drop(dropZone, { dataTransfer: { files: [createMockFile('Mike Trout,LAA')], types: ['Files'] } });
+      const file = createMockFile('Mike Trout,LAA');
+      fireEvent.drop(dropZone, { dataTransfer: { files: [file], types: ['Files'] } });
 
+      expect(file.text).not.toHaveBeenCalled();
       expect(screen.getByText('Drag & drop CSV file here')).toBeInTheDocument();
       expect(screen.queryByText(/players matched/)).not.toBeInTheDocument();
+    });
+
+    it('retries loading player data', async () => {
+      const onRetryPools = jest.fn();
+      render(<ImportSheet {...defaultProps} availablePlayers={[]} poolError onRetryPools={onRetryPools} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+
+      expect(onRetryPools).toHaveBeenCalledTimes(1);
     });
 
     it('disables import even when a preview is showing', async () => {
@@ -369,6 +380,29 @@ describe('ImportSheet', () => {
         expect(screen.getByRole('button', { name: 'Import 1 Player' })).toBeDisabled();
       });
     });
+  });
+
+  describe('while player data is loading', () => {
+    it('explains the wait and does not accept files', () => {
+      render(<ImportSheet {...defaultProps} availablePlayers={[]} poolLoading />);
+
+      const file = createMockFile('Mike Trout,LAA');
+      const dropZone = screen.getByText('Drag & drop CSV file here').parentElement!;
+      fireEvent.drop(dropZone, { dataTransfer: { files: [file], types: ['Files'] } });
+
+      expect(screen.getByRole('status')).toHaveTextContent('Loading players.');
+      expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled();
+      expect(file.text).not.toHaveBeenCalled();
+    });
+  });
+
+  it('explains the player limit when names are unmatched', async () => {
+    render(<ImportSheet {...defaultProps} />);
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await userEvent.upload(fileInput, createMockFile('Unknown Player,XXX'));
+
+    expect(await screen.findByText(/Only the top 500 batters and 400 pitchers/)).toBeInTheDocument();
   });
 
   describe('cancel and close', () => {

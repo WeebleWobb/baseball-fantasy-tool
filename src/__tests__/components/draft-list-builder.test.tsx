@@ -496,6 +496,23 @@ describe('DraftListBuilder', () => {
   });
 
   describe('CSV import matching', () => {
+    type PoolOverrides = Record<string, unknown>;
+
+    // Separate results for the batter and pitcher pools
+    const mockPools = (batters: PoolOverrides, pitchers: PoolOverrides) => {
+      setupDraftListMock();
+      setupPlayersManagerMock(mockMixedPlayersWithRank);
+      setupInfiniteScrollMock();
+      mockUsePlayerPool.mockImplementation(({ playerType }) =>
+        createMockPlayerPoolResult(playerType === 'ALL_BATTERS' ? batters : pitchers)
+      );
+    };
+
+    const renderBuilder = () =>
+      render(<DraftListBuilder importSheetOpen onImportSheetOpenChange={jest.fn()} />, {
+        wrapper: ({ children }) => <TooltipProvider>{children}</TooltipProvider>,
+      });
+
     const uploadCsv = async (content: string) => {
       const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
       await userEvent.upload(fileInput, createMockFile(content));
@@ -522,5 +539,48 @@ describe('DraftListBuilder', () => {
       ).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled();
     });
+
+    it('should wait until both pools have loaded', () => {
+      mockPools({}, { data: undefined, isLoading: true, isFetching: true });
+      renderBuilder();
+
+      expect(screen.getByText(/^Loading players\./)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled();
+    });
+
+    it('should keep import available when a refetch fails but both pools are cached', () => {
+      mockPools({ error: new Error('Too many requests') }, {});
+      renderBuilder();
+
+      expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeEnabled();
+    });
+
+    it('should retry only the pool that failed', async () => {
+      const refetchBatters = jest.fn();
+      const refetchPitchers = jest.fn();
+      mockPools(
+        { refetch: refetchBatters },
+        { data: undefined, error: new Error('Forbidden'), refetch: refetchPitchers }
+      );
+      renderBuilder();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+
+      expect(refetchPitchers).toHaveBeenCalledTimes(1);
+      expect(refetchBatters).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should show an error with a retry when available players fail to load', async () => {
+    const refetch = jest.fn();
+    setup({ players: [], playersManagerOverrides: { error: new Error('Forbidden'), refetch } });
+
+    expect(screen.getByText("Couldn't load players from Yahoo.")).toBeInTheDocument();
+    expect(screen.queryByText('No players found.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Showing 0 of 0/)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 });

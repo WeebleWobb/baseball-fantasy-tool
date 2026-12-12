@@ -22,6 +22,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import { PLAYER_POOL_LIMITS } from '@/lib/constants';
 import {
   validateFile,
   parseCSV,
@@ -48,6 +49,9 @@ interface ImportSheetProps {
   ) => { success: boolean; error?: string };
   /** Player data failed to load, so names can't be matched */
   poolError?: boolean;
+  /** Player data is still loading, so matching now would miss players */
+  poolLoading?: boolean;
+  onRetryPools?: () => void;
 }
 
 interface ImportState {
@@ -79,7 +83,10 @@ export function ImportSheet({
   existingPlayerKeys,
   onImport,
   poolError = false,
+  poolLoading = false,
+  onRetryPools,
 }: ImportSheetProps) {
+  const poolUnavailable = poolError || poolLoading;
   const [state, setState] = React.useState<ImportState>(initialState);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -168,11 +175,11 @@ export function ImportSheet({
     (e: React.DragEvent<HTMLDivElement>) => {
       e.preventDefault();
       const file = e.dataTransfer.files[0];
-      if (file && !poolError) {
+      if (file && !poolUnavailable) {
         handleFileSelect(file);
       }
     },
-    [handleFileSelect, poolError]
+    [handleFileSelect, poolUnavailable]
   );
 
   const handleDragOver = React.useCallback((e: React.DragEvent<HTMLDivElement>) => {
@@ -275,7 +282,18 @@ export function ImportSheet({
             >
               <FileWarning className="h-4 w-4 flex-shrink-0" />
               Player data couldn&apos;t load from Yahoo, so imported names can&apos;t be matched yet.
+              {onRetryPools && (
+                <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={onRetryPools}>
+                  Try Again
+                </Button>
+              )}
             </div>
+          )}
+
+          {poolLoading && (
+            <p role="status" className="mb-4 text-sm text-muted-foreground">
+              Loading players. You can choose a file when they&apos;re ready.
+            </p>
           )}
 
           {/* Error Display */}
@@ -305,7 +323,7 @@ export function ImportSheet({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={poolError}
+                disabled={poolUnavailable}
                 onClick={() => fileInputRef.current?.click()}
               >
                 Choose CSV File
@@ -383,7 +401,8 @@ export function ImportSheet({
 
               {unmatchedCount > 0 && (
                 <p className="mt-3 text-xs text-muted-foreground">
-                  Unmatched players will not be imported.
+                  Unmatched players will not be imported. Only the top {PLAYER_POOL_LIMITS.ALL_BATTERS} batters
+                  and {PLAYER_POOL_LIMITS.ALL_PITCHERS} pitchers from last season can be matched.
                 </p>
               )}
             </>
@@ -395,7 +414,7 @@ export function ImportSheet({
             Cancel
           </Button>
           {state.step === 'preview' && (
-            <Button onClick={handleImport} disabled={poolError || matchedCount === 0}>
+            <Button onClick={handleImport} disabled={poolUnavailable || matchedCount === 0}>
               Import {matchedCount} Player{matchedCount !== 1 ? 's' : ''}
             </Button>
           )}
