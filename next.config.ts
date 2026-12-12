@@ -1,30 +1,22 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
+import { buildSecurityHeaders } from './src/lib/security-headers';
 
-const nextConfig: NextConfig = {
-  images: {
-    remotePatterns: [{ protocol: 'https', hostname: 's.yimg.com' }],
-  },
-  async headers() {
-    return [
-      {
-        source: '/:path*',
-        headers: [
-          {
-            key: 'Content-Security-Policy',
-            value: [
-              "default-src 'self'",
-              "script-src 'self' 'unsafe-eval' 'unsafe-inline'",
-              "style-src 'self' 'unsafe-inline' https://s.yimg.com https://s1.yimg.com",
-              "img-src 'self' data: https: https://s.yimg.com",
-              "font-src 'self' data: https://s.yimg.com https://s1.yimg.com",
-              "connect-src 'self' https://api.login.yahoo.com https://*.yahoo.com https://*.yimg.com https://geo.yahoo.com https://server-dev.comet.yahoo.com https://server.comet.yahoo.com",
-              "frame-src 'self' https://api.login.yahoo.com",
-            ].join('; '),
-          },
-        ],
-      },
-    ];
-  },
-};
+// A function config so the dev CSP follows the Next phase, not whatever NODE_ENV the shell has
+export default function nextConfig(phase: string): NextConfig {
+  const isDev = phase === PHASE_DEVELOPMENT_SERVER;
 
-export default nextConfig;
+  return {
+    images: {
+      remotePatterns: [{ protocol: 'https', hostname: 's.yimg.com' }],
+    },
+    async headers() {
+      return [
+        {
+          source: '/:path*',
+          headers: buildSecurityHeaders({ isDev, isPreview: process.env.VERCEL_ENV === 'preview' }),
+        },
+      ];
+    },
+  };
+}
