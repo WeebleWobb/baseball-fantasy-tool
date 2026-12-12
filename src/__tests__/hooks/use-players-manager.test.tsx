@@ -134,6 +134,28 @@ describe('usePlayersManager', () => {
       expect(refetch).toHaveBeenCalled()
     })
 
+    it('should report being offline when the request is paused without players', () => {
+      mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult({
+        data: undefined,
+        error: new Error('Network error'),
+        isPaused: true,
+      } as PoolOverrides))
+
+      const { result } = setup()
+
+      expect(result.current.isOffline).toBe(true)
+      expect(result.current.error).toBeNull()
+    })
+
+    it('should keep showing cached players while offline', () => {
+      mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult({ isPaused: true } as PoolOverrides))
+
+      const { result } = setup()
+
+      expect(result.current.isOffline).toBe(false)
+      expect(result.current.filteredPlayers.length).toBeGreaterThan(0)
+    })
+
     it('should keep showing cached players when a background refetch fails', () => {
       mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult({
         error: new Error('Too many requests'),

@@ -74,6 +74,14 @@ describe('DataTable Integration', () => {
       expect(onRetry).toHaveBeenCalledTimes(1)
     })
 
+    it('should explain being offline without a retry button', () => {
+      setup([], { isOffline: true, onRetry: jest.fn() })
+
+      expect(screen.getByRole('alert')).toHaveTextContent("You're offline. Players will load when you reconnect.")
+      expect(screen.queryByText('No results.')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument()
+    })
+
     it('should show the loading skeleton rather than the error while retrying', () => {
       setup([], { error: new Error('Forbidden'), onRetry: jest.fn(), isLoading: true })
 

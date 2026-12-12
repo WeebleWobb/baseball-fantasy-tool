@@ -46,6 +46,7 @@ export function AvailablePlayersPanel({
   const {
     filteredPlayers,
     isLoading,
+    isOffline,
     error,
     refetch,
     totalMatchingPlayers,
@@ -72,7 +73,7 @@ export function AvailablePlayersPanel({
     if (isLoading && filteredPlayers.length === 0) {
       return 'Loading players...';
     }
-    if (error) {
+    if (error || isOffline) {
       return 'Players unavailable';
     }
     const base = `Showing ${displayedPlayers.length} of ${totalMatchingPlayers}`;
@@ -205,10 +206,10 @@ export function AvailablePlayersPanel({
                 ))}
               </TableRow>
             ))
-          ) : error ? (
+          ) : error || isOffline ? (
             <TableRow className="hover:bg-transparent">
               <TableCell colSpan={columns.length} className="h-24 text-center">
-                <PlayersLoadError onRetry={refetch} />
+                <PlayersLoadError onRetry={refetch} offline={isOffline} />
               </TableCell>
             </TableRow>
           ) : table.getRowModel().rows.length === 0 ? (

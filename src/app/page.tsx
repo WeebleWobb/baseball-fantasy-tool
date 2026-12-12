@@ -38,7 +38,7 @@ export default function Home() {
         <PageHeader
           title={getSeasonTitle(playersData.season, playersData.timePeriod)}
           isLoading={playersData.isLoading}
-          hasError={playersData.error !== null}
+          hasError={playersData.error !== null || playersData.isOffline}
           filteredPlayersLength={playersData.filteredPlayers.length}
           totalFilteredCount={playersData.totalFilteredCount}
           activeFilter={playersData.activeFilter}
@@ -53,6 +53,7 @@ export default function Home() {
           data={playersData.filteredPlayers}
           isLoading={playersData.isLoading}
           error={playersData.error}
+          isOffline={playersData.isOffline}
           onRetry={playersData.refetch}
           hasMore={playersData.hasMore}
           onLoadMore={playersData.loadMorePlayers}

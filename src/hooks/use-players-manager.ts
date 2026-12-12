@@ -100,6 +100,7 @@ export function usePlayersManager(options: UsePlayersManagerOptions = {}) {
     data: fullDataset,
     isLoading: isLoadingPool,
     isFetching,
+    isPaused,
     error: poolError,
     refetch,
   } = usePlayerPool({
@@ -108,8 +109,11 @@ export function usePlayersManager(options: UsePlayersManagerOptions = {}) {
     seasonYear: effectiveSeason === 'last' ? 'last' : 'current'
   });
 
+  // React Query pauses requests while offline: no fetch is active and nothing has failed
+  const isOffline = !fullDataset && isPaused;
+
   // A failed background refetch keeps the cached players, so only report an error without them
-  const error = fullDataset ? null : poolError;
+  const error = fullDataset || isOffline ? null : poolError;
 
   // Show the loading state while "Try Again" refetches after an error
   const isLoadingFullDataset = isLoadingPool || (error !== null && isFetching);
@@ -171,6 +175,7 @@ export function usePlayersManager(options: UsePlayersManagerOptions = {}) {
     filteredPlayers,
     columns,
     isLoading,
+    isOffline,
     error,
     refetch: retry,
     totalFilteredCount,

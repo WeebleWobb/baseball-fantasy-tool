@@ -32,6 +32,8 @@ interface DataTableProps<TData extends RowData> {
   isLoading?: boolean
   /** Loading players failed; shows an error state in place of the rows */
   error?: Error | null
+  /** No players yet because the browser is offline */
+  isOffline?: boolean
   onRetry?: () => void
   initialLoadCount?: number
   hasMore?: boolean
@@ -47,6 +49,7 @@ export function DataTable<TData extends RowData>({
   data,
   isLoading,
   error,
+  isOffline = false,
   onRetry,
   initialLoadCount = 25,
   hasMore = false,
@@ -88,11 +91,11 @@ export function DataTable<TData extends RowData>({
     }
 
     // Same full-height cell as the empty state so the fixed layout doesn't move
-    if (error) {
+    if (error || isOffline) {
       return (
         <TableRow className="hover:bg-transparent">
           <TableCell colSpan={columns.length} className="h-[calc(100vh-350px)] text-center">
-            <PlayersLoadError onRetry={onRetry} />
+            <PlayersLoadError onRetry={onRetry} offline={isOffline} />
           </TableCell>
         </TableRow>
       )
