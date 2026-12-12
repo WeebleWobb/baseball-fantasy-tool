@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useYahooFantasy } from "@/hooks/use-yahoo-fantasy";
 import { LoadingScreen } from "@/components/loading-screen";
@@ -10,6 +11,7 @@ interface AuthGuardProps {
 }
 
 export function AuthGuard({ children }: AuthGuardProps) {
+  const pathname = usePathname();
   const { data: session, status } = useSession();
   const { useUserInfo } = useYahooFantasy();
   const { isLoading: isLoadingUserInfo } = useUserInfo();
@@ -19,7 +21,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
   }
 
   if (!session) {
-    return <SignInScreen />;
+    return <SignInScreen callbackUrl={pathname} />;
   }
 
   return <>{children}</>;
