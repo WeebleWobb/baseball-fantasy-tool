@@ -98,6 +98,7 @@ describe('Home Page', () => {
 
     expect(screen.getByText("Couldn't load players from Yahoo.")).toBeInTheDocument()
     expect(screen.queryByText('No results.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Showing 0 players/)).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
 

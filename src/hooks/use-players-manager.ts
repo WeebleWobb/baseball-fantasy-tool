@@ -100,13 +100,16 @@ export function usePlayersManager(options: UsePlayersManagerOptions = {}) {
     data: fullDataset,
     isLoading: isLoadingPool,
     isFetching,
-    error,
+    error: poolError,
     refetch,
   } = usePlayerPool({
     playerType: playerTypeForApi,
     statType,
     seasonYear: effectiveSeason === 'last' ? 'last' : 'current'
   });
+
+  // A failed background refetch keeps the cached players, so only report an error without them
+  const error = fullDataset ? null : poolError;
 
   // Show the loading state while "Try Again" refetches after an error
   const isLoadingFullDataset = isLoadingPool || (error !== null && isFetching);

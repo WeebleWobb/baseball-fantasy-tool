@@ -38,6 +38,7 @@ export default function Home() {
         <PageHeader
           title={getSeasonTitle(playersData.season, playersData.timePeriod)}
           isLoading={playersData.isLoading}
+          hasError={playersData.error !== null}
           filteredPlayersLength={playersData.filteredPlayers.length}
           totalFilteredCount={playersData.totalFilteredCount}
           activeFilter={playersData.activeFilter}

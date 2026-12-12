@@ -19,7 +19,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
+import { PlayersLoadError } from "@/components/players-load-error"
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll"
 import { FilterButtons } from "@/components/players-table/filter-buttons"
 import type { PlayerFilterType } from "@/types/hooks"
@@ -91,14 +91,7 @@ export function DataTable<TData extends RowData>({
       return (
         <TableRow className="hover:bg-transparent">
           <TableCell colSpan={columns.length} className="h-[calc(100vh-350px)] text-center">
-            <div role="alert" className="flex flex-col items-center gap-3">
-              <p>Couldn&apos;t load players from Yahoo.</p>
-              {onRetry && (
-                <Button variant="outline" size="sm" onClick={onRetry}>
-                  Try Again
-                </Button>
-              )}
-            </div>
+            <PlayersLoadError onRetry={onRetry} />
           </TableCell>
         </TableRow>
       )

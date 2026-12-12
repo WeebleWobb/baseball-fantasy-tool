@@ -134,6 +134,19 @@ describe('usePlayersManager', () => {
       expect(refetch).toHaveBeenCalled()
     })
 
+    it('should keep showing cached players when a background refetch fails', () => {
+      mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult({
+        error: new Error('Too many requests'),
+        isFetching: true,
+      } as PoolOverrides))
+
+      const { result } = setup()
+
+      expect(result.current.error).toBeNull()
+      expect(result.current.isLoading).toBe(false)
+      expect(result.current.filteredPlayers.length).toBeGreaterThan(0)
+    })
+
     it('should report loading while retrying after an error', () => {
       mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult({
         data: undefined,
