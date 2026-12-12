@@ -1,6 +1,7 @@
-import { render } from '@testing-library/react'
+import { render, waitFor } from '@testing-library/react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Providers } from '@/app/providers'
+import { YahooApiError } from '@/lib/yahoo-fantasy'
 import {
   mockUseSession,
   createMockSessionAuthenticated,
@@ -50,5 +51,31 @@ describe('Providers', () => {
     rerender()
 
     expect(getClient().getQueryData(['user-info'])).toBeUndefined()
+  })
+
+  describe('when a query fails', () => {
+    const failQuery = (client: QueryClient, key: string, error: Error) =>
+      client.fetchQuery({ queryKey: [key], queryFn: () => Promise.reject(error), retry: false }).catch(() => undefined)
+
+    it('should reload the session once when the Yahoo session has expired', async () => {
+      const session = createMockSessionAuthenticated()
+      mockUseSession.mockReturnValue(session)
+      const { getClient } = setup()
+
+      await failQuery(getClient(), 'batters', new YahooApiError(401, 'session_expired'))
+      await failQuery(getClient(), 'pitchers', new YahooApiError(401, 'session_expired'))
+
+      await waitFor(() => expect(session.update).toHaveBeenCalledTimes(1))
+    })
+
+    it('should leave the session alone for other errors', async () => {
+      const session = createMockSessionAuthenticated()
+      mockUseSession.mockReturnValue(session)
+      const { getClient } = setup()
+
+      await failQuery(getClient(), 'batters', new YahooApiError(403, 'yahoo_error'))
+
+      expect(session.update).not.toHaveBeenCalled()
+    })
   })
 })
