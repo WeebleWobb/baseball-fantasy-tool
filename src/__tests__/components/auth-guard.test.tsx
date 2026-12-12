@@ -79,5 +79,18 @@ describe('AuthGuard', () => {
       expect(screen.queryByText('Protected content')).not.toBeInTheDocument()
       expect(screen.getByText('Loading...')).toBeInTheDocument()
     })
+
+    it('should offer a retry when signing out fails', async () => {
+      mockSignOut.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      setup(refreshErrorSession())
+
+      expect(await screen.findByRole('alert')).toHaveTextContent("we couldn't sign you out")
+      expect(screen.queryByText('Protected content')).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
+
+      expect(mockSignOut).toHaveBeenCalledTimes(2)
+      expect(screen.getByText('Loading...')).toBeInTheDocument()
+    })
   })
 })
