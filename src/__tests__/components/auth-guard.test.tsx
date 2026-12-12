@@ -80,6 +80,20 @@ describe('AuthGuard', () => {
       expect(screen.getByText('Loading...')).toBeInTheDocument()
     })
 
+    it('should not start a second sign-out while one is running', () => {
+      mockSignOut.mockReturnValueOnce(new Promise<never>(() => {}))
+      const tree = () => <AuthGuard><p>Protected content</p></AuthGuard>
+      const { rerender } = setup(refreshErrorSession())
+
+      // The session recovers, then fails again before the first sign-out finishes
+      mockUseSession.mockReturnValue(createMockSessionAuthenticated())
+      rerender(tree())
+      mockUseSession.mockReturnValue(refreshErrorSession())
+      rerender(tree())
+
+      expect(mockSignOut).toHaveBeenCalledTimes(1)
+    })
+
     it('should offer a retry when signing out fails', async () => {
       mockSignOut.mockRejectedValueOnce(new TypeError('Failed to fetch'))
       setup(refreshErrorSession())
