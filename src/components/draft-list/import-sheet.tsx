@@ -38,6 +38,9 @@ import type { StoredDraftPlayer } from '@/types/draft-list';
 
 type ImportMode = 'replace' | 'append';
 
+/** Names can only be matched when player data is 'ready' */
+export type PoolStatus = 'ready' | 'loading' | 'offline' | 'error';
+
 interface ImportSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -47,10 +50,7 @@ interface ImportSheetProps {
     players: StoredDraftPlayer[],
     mode: ImportMode
   ) => { success: boolean; error?: string };
-  /** Player data failed to load, so names can't be matched */
-  poolError?: boolean;
-  /** Player data is still loading, so matching now would miss players */
-  poolLoading?: boolean;
+  poolStatus?: PoolStatus;
   onRetryPools?: () => void;
 }
 
@@ -82,11 +82,10 @@ export function ImportSheet({
   availablePlayers,
   existingPlayerKeys,
   onImport,
-  poolError = false,
-  poolLoading = false,
+  poolStatus = 'ready',
   onRetryPools,
 }: ImportSheetProps) {
-  const poolUnavailable = poolError || poolLoading;
+  const poolUnavailable = poolStatus !== 'ready';
   const [state, setState] = React.useState<ImportState>(initialState);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -119,6 +118,8 @@ export function ImportSheet({
 
   const handleFileSelect = React.useCallback(
     async (file: File) => {
+      if (poolUnavailable) return;
+
       // Validate file
       const validation = validateFile(file);
       if (!validation.valid) {
@@ -140,7 +141,7 @@ export function ImportSheet({
         error: result.error,
       }));
     },
-    [processFile, state.layout, state.mode]
+    [processFile, state.layout, state.mode, poolUnavailable]
   );
 
   const handleModeChange = React.useCallback(
@@ -175,11 +176,11 @@ export function ImportSheet({
     (e: React.DragEvent<HTMLDivElement>) => {
       e.preventDefault();
       const file = e.dataTransfer.files[0];
-      if (file && !poolUnavailable) {
+      if (file) {
         handleFileSelect(file);
       }
     },
-    [handleFileSelect, poolUnavailable]
+    [handleFileSelect]
   );
 
   const handleDragOver = React.useCallback((e: React.DragEvent<HTMLDivElement>) => {
@@ -198,7 +199,7 @@ export function ImportSheet({
 
   const handleImport = React.useCallback(() => {
     const matchedCount = state.matches.filter((m) => m.matched !== null).length;
-    if (matchedCount === 0) return;
+    if (poolUnavailable || matchedCount === 0) return;
 
     const players = toStoredPlayers(state.matches);
     const result = onImport(players, state.mode);
@@ -208,11 +209,18 @@ export function ImportSheet({
     } else {
       setState((prev) => ({ ...prev, error: result.error || 'Import failed' }));
     }
-  }, [state.matches, state.mode, onImport, onOpenChange]);
+  }, [state.matches, state.mode, onImport, onOpenChange, poolUnavailable]);
 
   const matchedCount = state.matches.filter((m) => m.matched !== null).length;
   const unmatchedCount = state.matches.filter((m) => m.matched === null).length;
   const totalCount = state.matches.length + state.duplicateCount;
+
+  // Replace drops every current player the file doesn't match
+  const matchedKeys = new Set(state.matches.map((m) => m.matched?.player_key));
+  const removedCount =
+    state.mode === 'replace' && matchedCount > 0
+      ? [...existingPlayerKeys].filter((key) => !matchedKeys.has(key)).length
+      : 0;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -275,7 +283,7 @@ export function ImportSheet({
             </RadioGroup>
           </div>
 
-          {poolError && (
+          {poolStatus === 'error' && (
             <div
               role="alert"
               className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded-md flex items-center gap-2 text-destructive text-sm"
@@ -290,7 +298,13 @@ export function ImportSheet({
             </div>
           )}
 
-          {poolLoading && (
+          {poolStatus === 'offline' && (
+            <p role="alert" className="mb-4 text-sm text-destructive">
+              You&apos;re offline. You can import players when you reconnect.
+            </p>
+          )}
+
+          {poolStatus === 'loading' && (
             <p role="status" className="mb-4 text-sm text-muted-foreground">
               Loading players. You can choose a file when they&apos;re ready.
             </p>
@@ -401,8 +415,15 @@ export function ImportSheet({
 
               {unmatchedCount > 0 && (
                 <p className="mt-3 text-xs text-muted-foreground">
-                  Unmatched players will not be imported. Only the top {PLAYER_POOL_LIMITS.ALL_BATTERS} batters
-                  and {PLAYER_POOL_LIMITS.ALL_PITCHERS} pitchers from last season can be matched.
+                  Unmatched players will not be imported. Only players on your draft list and the
+                  top {PLAYER_POOL_LIMITS.ALL_BATTERS} batters and {PLAYER_POOL_LIMITS.ALL_PITCHERS} pitchers from last season can be matched.
+                </p>
+              )}
+
+              {removedCount > 0 && (
+                <p role="alert" className="mt-3 flex items-center gap-2 text-sm text-amber-600">
+                  <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+                  Importing will remove {removedCount} player{removedCount !== 1 ? 's' : ''} from your current draft list.
                 </p>
               )}
             </>

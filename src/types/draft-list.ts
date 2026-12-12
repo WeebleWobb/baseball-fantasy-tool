@@ -31,3 +31,18 @@ export function toStoredPlayer(player: PlayerWithRank): StoredDraftPlayer {
     originalRank: player.originalRank,
   };
 }
+
+/**
+ * Convert a StoredDraftPlayer back to a PlayerWithRank, without stats
+ */
+export function fromStoredPlayer(player: StoredDraftPlayer): PlayerWithRank {
+  const [first, ...rest] = player.name.split(' ');
+  return {
+    player_key: player.player_key,
+    name: { full: player.name, first, last: rest.join(' ') },
+    editorial_team_abbr: player.team,
+    display_position: player.position,
+    originalRank: player.originalRank,
+    globalRank: player.originalRank,
+  };
+}

@@ -561,6 +561,29 @@ describe('DraftListBuilder', () => {
       expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeEnabled();
     });
 
+    it('should block import while offline with a pool missing', () => {
+      mockPools({}, { data: undefined, isPaused: true });
+      renderBuilder();
+
+      expect(screen.getByText("You're offline. You can import players when you reconnect.")).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled();
+    });
+
+    it('should keep draft list players outside the pools when replacing the list', async () => {
+      const outsidePool: StoredDraftPlayer = {
+        player_key: 'mlb.p.620', name: 'Deep Bench', team: 'ORC', position: 'OF', originalRank: 620,
+      };
+      mockPools({ data: mockMixedPlayersWithRank }, { data: mockMixedPlayersWithRank });
+      const { importPlayers } = setupDraftListMock([outsidePool]);
+      renderBuilder();
+
+      await userEvent.click(screen.getByLabelText('Replace existing list'));
+      await uploadCsv('Deep Bench,ORC');
+      await userEvent.click(await screen.findByRole('button', { name: 'Import 1 Player' }));
+
+      expect(importPlayers).toHaveBeenCalledWith([{ ...outsidePool, originalRank: 1 }], 'replace');
+    });
+
     it('should retry only the pool that failed', async () => {
       const refetchBatters = jest.fn();
       const refetchPitchers = jest.fn();
@@ -575,6 +598,13 @@ describe('DraftListBuilder', () => {
       expect(refetchPitchers).toHaveBeenCalledTimes(1);
       expect(refetchBatters).not.toHaveBeenCalled();
     });
+  });
+
+  it('should explain being offline instead of showing no players', () => {
+    setup({ players: [], playersManagerOverrides: { isOffline: true } });
+
+    expect(screen.getByText("You're offline. Players will load when you reconnect.")).toBeInTheDocument();
+    expect(screen.queryByText('No players found.')).not.toBeInTheDocument();
   });
 
   it('should show an error with a retry when available players fail to load', async () => {
