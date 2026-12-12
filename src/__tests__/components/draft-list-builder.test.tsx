@@ -357,6 +357,12 @@ describe('DraftListBuilder', () => {
 
       expect(screen.getByText('No players found.')).toBeInTheDocument();
     });
+
+    it('should explain the player limit when a search finds nobody', () => {
+      setup({ players: [], playersManagerOverrides: { searchTerm: 'Deep Bench' } });
+
+      expect(screen.getByText('Search covers the top 500 batters and 400 pitchers.')).toBeInTheDocument();
+    });
   });
 
   describe('position display', () => {

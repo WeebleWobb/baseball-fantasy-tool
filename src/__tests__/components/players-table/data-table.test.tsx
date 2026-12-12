@@ -52,6 +52,13 @@ describe('DataTable Integration', () => {
 
     expect(screen.getByText('Name')).toBeInTheDocument() // Headers still show
     expect(screen.getByText('No results.')).toBeInTheDocument() // Empty state
+    expect(screen.queryByText(/Search covers/)).not.toBeInTheDocument()
+  })
+
+  it('should explain the player limit when a search finds nobody', () => {
+    setup([], { searchTerm: 'Deep Bench' })
+
+    expect(screen.getByText('Search covers the top 500 batters and 400 pitchers.')).toBeInTheDocument()
   })
 
   describe('error state', () => {

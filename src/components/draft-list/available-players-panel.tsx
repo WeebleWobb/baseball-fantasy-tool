@@ -21,6 +21,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
+import { PlayersEmptyState } from '@/components/players-empty-state';
 import { PlayersLoadError } from '@/components/players-load-error';
 import { PanelCard } from './panel-card';
 import { PlayerStatsPopover } from './player-stats-popover';
@@ -213,7 +214,7 @@ export function AvailablePlayersPanel({
           ) : table.getRowModel().rows.length === 0 ? (
             <TableRow>
               <TableCell colSpan={columns.length} className="h-24 text-center">
-                No players found.
+                <PlayersEmptyState message="No players found." searchTerm={searchTerm} />
               </TableCell>
             </TableRow>
           ) : (
