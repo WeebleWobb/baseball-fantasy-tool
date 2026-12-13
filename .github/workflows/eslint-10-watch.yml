@@ -1,6 +1,7 @@
 name: ESLint 10 Watch
 
-# Opens an issue once eslint-plugin-react's peer range accepts ESLint 10.
+# Opens an issue once the three ESLint plugins holding back ESLint 10 accept it.
+# eslint-config-next pulls them in, and all three stop at ESLint 9 today.
 # Delete this workflow and the eslint ignore in dependabot.yml after upgrading.
 # Tracking: https://github.com/jsx-eslint/eslint-plugin-react/issues/3977
 
@@ -14,7 +15,7 @@ permissions:
 
 jobs:
   check:
-    name: Check eslint-plugin-react peer range
+    name: Check ESLint plugin peer ranges
     runs-on: ubuntu-latest
     steps:
       - name: Setup Node.js
@@ -22,31 +23,36 @@ jobs:
         with:
           node-version: '24.x'
 
-      - name: Check peer range and open issue
+      - name: Check peer ranges and open issue
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          version=$(npm view eslint-plugin-react version)
-          range=$(npm view eslint-plugin-react peerDependencies.eslint)
-          echo "eslint-plugin-react $version peer eslint: $range"
+          blocked=""
+          for plugin in eslint-plugin-react eslint-plugin-import eslint-plugin-jsx-a11y; do
+            range=$(npm view "$plugin" peerDependencies.eslint)
+            echo "$plugin peer eslint: $range"
+            if ! npx --yes semver@7.7.2 --range "$range" 10.0.0 > /dev/null; then
+              blocked="$blocked $plugin"
+            fi
+          done
 
-          if ! npx --yes semver@7.7.2 --range "$range" 10.0.0 > /dev/null; then
-            echo "ESLint 10 not supported yet."
+          if [ -n "$blocked" ]; then
+            echo "ESLint 10 not supported yet by:$blocked"
             exit 0
           fi
 
-          title="ESLint 10 unblocked: eslint-plugin-react $version supports it"
+          title="ESLint 10 unblocked: every plugin supports it"
           if [ -n "$(gh issue list --state open --search "in:title ESLint 10 unblocked" --json number -q '.[].number')" ]; then
             echo "Issue already open."
             exit 0
           fi
 
-          gh issue create --title "$title" --body "eslint-plugin-react $version declares \`peerDependencies.eslint: $range\`, which includes ESLint 10.
+          gh issue create --title "$title" --body "\`eslint-plugin-react\`, \`eslint-plugin-import\` and \`eslint-plugin-jsx-a11y\` all accept ESLint 10 now.
 
           To upgrade:
           1. Remove the \`eslint\` and \`@eslint/js\` ignore entries from \`.github/dependabot.yml\`.
-          2. Wait for Dependabot to open the eslint group PR, or bump \`eslint\`, \`@eslint/js\` and \`eslint-plugin-react\` by hand.
+          2. Wait for Dependabot to open the eslint group PR, or bump \`eslint\`, \`@eslint/js\` and the three plugins by hand.
           3. Confirm \`eslint-config-next\` also installs cleanly with plain \`npm install\` (no \`--force\`).
           4. Delete \`.github/workflows/eslint-10-watch.yml\`.
 
