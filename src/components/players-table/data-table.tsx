@@ -19,6 +19,8 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
+import { PlayersEmptyState } from "@/components/players-empty-state"
+import { PlayersLoadError } from "@/components/players-load-error"
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll"
 import { FilterButtons } from "@/components/players-table/filter-buttons"
 import type { PlayerFilterType } from "@/types/hooks"
@@ -28,6 +30,11 @@ interface DataTableProps<TData extends RowData> {
   columns: ColumnDef<SortableTableFeatures, TData>[]
   data: TData[]
   isLoading?: boolean
+  /** Loading players failed; shows an error state in place of the rows */
+  error?: Error | null
+  /** No players yet because the browser is offline */
+  isOffline?: boolean
+  onRetry?: () => void
   initialLoadCount?: number
   hasMore?: boolean
   onLoadMore?: () => void
@@ -41,6 +48,9 @@ export function DataTable<TData extends RowData>({
   columns,
   data,
   isLoading,
+  error,
+  isOffline = false,
+  onRetry,
   initialLoadCount = 25,
   hasMore = false,
   onLoadMore,
@@ -80,13 +90,24 @@ export function DataTable<TData extends RowData>({
       ))
     }
 
+    // Same full-height cell as the empty state so the fixed layout doesn't move
+    if (error || isOffline) {
+      return (
+        <TableRow className="hover:bg-transparent">
+          <TableCell colSpan={columns.length} className="h-[calc(100vh-350px)] text-center">
+            <PlayersLoadError onRetry={onRetry} offline={isOffline} />
+          </TableCell>
+        </TableRow>
+      )
+    }
+
     const rows = table.getRowModel().rows
     if (!rows?.length) {
       return (
         <TableRow className="hover:bg-transparent">
           {/* Fills the scroll area below the 40px header and 2px border (308 + 42) */}
           <TableCell colSpan={columns.length} className="h-[calc(100vh-350px)] text-center">
-            No results.
+            <PlayersEmptyState message="No results." searchTerm={searchTerm} />
           </TableCell>
         </TableRow>
       )

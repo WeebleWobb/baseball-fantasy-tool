@@ -52,6 +52,41 @@ describe('DataTable Integration', () => {
 
     expect(screen.getByText('Name')).toBeInTheDocument() // Headers still show
     expect(screen.getByText('No results.')).toBeInTheDocument() // Empty state
+    expect(screen.queryByText(/Search covers/)).not.toBeInTheDocument()
+  })
+
+  it('should explain the player limit when a search finds nobody', () => {
+    setup([], { searchTerm: 'Deep Bench' })
+
+    expect(screen.getByText('Search covers the top 500 batters and 400 pitchers.')).toBeInTheDocument()
+  })
+
+  describe('error state', () => {
+    it('should show the load error with a Try Again button instead of No results', () => {
+      const onRetry = jest.fn()
+      setup([], { error: new Error('Forbidden'), onRetry })
+
+      expect(screen.getByText("Couldn't load players from Yahoo.")).toBeInTheDocument()
+      expect(screen.queryByText('No results.')).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
+
+      expect(onRetry).toHaveBeenCalledTimes(1)
+    })
+
+    it('should explain being offline without a retry button', () => {
+      setup([], { isOffline: true, onRetry: jest.fn() })
+
+      expect(screen.getByRole('alert')).toHaveTextContent("You're offline. Players will load when you reconnect.")
+      expect(screen.queryByText('No results.')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument()
+    })
+
+    it('should show the loading skeleton rather than the error while retrying', () => {
+      setup([], { error: new Error('Forbidden'), onRetry: jest.fn(), isLoading: true })
+
+      expect(screen.queryByText("Couldn't load players from Yahoo.")).not.toBeInTheDocument()
+    })
   })
 
   it('should handle malformed and missing data', () => {

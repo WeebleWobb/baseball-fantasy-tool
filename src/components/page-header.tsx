@@ -11,6 +11,8 @@ interface PageHeaderProps {
   rightContent?: React.ReactNode;
   // Legacy props for Players page backward compatibility
   isLoading?: boolean;
+  /** Player data failed to load: hide the count rather than report 0 players */
+  hasError?: boolean;
   filteredPlayersLength?: number;
   totalFilteredCount?: number;
   activeFilter?: PlayerFilterType;
@@ -26,6 +28,7 @@ export function PageHeader({
   subtitle,
   rightContent,
   isLoading = false,
+  hasError = false,
   filteredPlayersLength,
   totalFilteredCount,
   activeFilter,
@@ -45,6 +48,10 @@ export function PageHeader({
       return "Loading player dataset...";
     }
 
+    if (hasError) {
+      return null;
+    }
+
     // Legacy computed message for Players page
     if (activeFilter !== undefined && filteredPlayersLength !== undefined) {
       const displayName = FILTER_LABELS[activeFilter] || activeFilter;
@@ -58,7 +65,7 @@ export function PageHeader({
     }
 
     return null;
-  }, [subtitle, isLoading, filteredPlayersLength, totalFilteredCount, activeFilter, searchTerm]);
+  }, [subtitle, isLoading, hasError, filteredPlayersLength, totalFilteredCount, activeFilter, searchTerm]);
 
   const showSeasonSelector = !rightContent && onSeasonChange && onTimePeriodChange;
 

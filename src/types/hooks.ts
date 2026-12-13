@@ -22,15 +22,6 @@ export type TimePeriodType = 'full' | 'lastmonth' | 'lastweek';
 // Note: 'lastseason' requires querying previous year's game key, not a type param
 export type StatType = 'season' | 'lastmonth' | 'lastweek';
 
-export interface UsePlayersOptions {
-  start?: number;
-  count?: number;
-  playerType?: PlayerFilterType;
-  fetchAll?: boolean;
-  statType?: StatType;
-  seasonYear?: 'current' | 'last';  // Which season to query (affects game key)
-}
-
 export interface PlayersQueryResult<T = unknown> {
   currentPageData?: T[];
   fullDataset?: T[];

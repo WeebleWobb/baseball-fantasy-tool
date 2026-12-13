@@ -21,6 +21,8 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
+import { PlayersEmptyState } from '@/components/players-empty-state';
+import { PlayersLoadError } from '@/components/players-load-error';
 import { PanelCard } from './panel-card';
 import { PlayerStatsPopover } from './player-stats-popover';
 import { usePlayersManager } from '@/hooks/use-players-manager';
@@ -44,6 +46,9 @@ export function AvailablePlayersPanel({
   const {
     filteredPlayers,
     isLoading,
+    isOffline,
+    error,
+    refetch,
     totalMatchingPlayers,
     hasMore,
     loadMorePlayers,
@@ -67,6 +72,9 @@ export function AvailablePlayersPanel({
   const getDescription = () => {
     if (isLoading && filteredPlayers.length === 0) {
       return 'Loading players...';
+    }
+    if (error || isOffline) {
+      return 'Players unavailable';
     }
     const base = `Showing ${displayedPlayers.length} of ${totalMatchingPlayers}`;
     return hasMore ? `${base}. Scroll to load more.` : base;
@@ -198,10 +206,16 @@ export function AvailablePlayersPanel({
                 ))}
               </TableRow>
             ))
+          ) : error || isOffline ? (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={columns.length} className="h-24 text-center">
+                <PlayersLoadError onRetry={refetch} offline={isOffline} />
+              </TableCell>
+            </TableRow>
           ) : table.getRowModel().rows.length === 0 ? (
             <TableRow>
               <TableCell colSpan={columns.length} className="h-24 text-center">
-                No players found.
+                <PlayersEmptyState message="No players found." searchTerm={searchTerm} />
               </TableCell>
             </TableRow>
           ) : (

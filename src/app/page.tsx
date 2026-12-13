@@ -1,7 +1,7 @@
 'use client';
 
 import React from "react";
-import { useYahooFantasy } from "@/hooks/use-yahoo-fantasy";
+import { useUserInfo } from "@/hooks/use-yahoo-fantasy";
 import { usePlayersManager } from "@/hooks/use-players-manager";
 import { AuthGuard } from "@/components/auth-guard";
 import { AppHeader } from "@/components/app-header";
@@ -26,7 +26,6 @@ function getSeasonTitle(season: SeasonType, timePeriod: TimePeriodType): string 
 }
 
 export default function Home() {
-  const { useUserInfo } = useYahooFantasy();
   const { data: userInfo } = useUserInfo();
 
   const playersData = usePlayersManager();
@@ -39,6 +38,7 @@ export default function Home() {
         <PageHeader
           title={getSeasonTitle(playersData.season, playersData.timePeriod)}
           isLoading={playersData.isLoading}
+          hasError={playersData.error !== null || playersData.isOffline}
           filteredPlayersLength={playersData.filteredPlayers.length}
           totalFilteredCount={playersData.totalFilteredCount}
           activeFilter={playersData.activeFilter}
@@ -52,6 +52,9 @@ export default function Home() {
           columns={playersData.columns}
           data={playersData.filteredPlayers}
           isLoading={playersData.isLoading}
+          error={playersData.error}
+          isOffline={playersData.isOffline}
+          onRetry={playersData.refetch}
           hasMore={playersData.hasMore}
           onLoadMore={playersData.loadMorePlayers}
           activeFilter={playersData.activeFilter}

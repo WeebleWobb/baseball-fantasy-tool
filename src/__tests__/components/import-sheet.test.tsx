@@ -338,6 +338,120 @@ describe('ImportSheet', () => {
     });
   });
 
+  describe('when player data failed to load', () => {
+    const poolErrorMessage =
+      "Player data couldn't load from Yahoo, so imported names can't be matched yet.";
+
+    it('explains the failure and disables choosing a file', () => {
+      render(<ImportSheet {...defaultProps} availablePlayers={[]} poolStatus="error" />);
+
+      expect(screen.getByRole('alert')).toHaveTextContent(poolErrorMessage);
+      expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled();
+    });
+
+    it('ignores dropped files', () => {
+      render(<ImportSheet {...defaultProps} availablePlayers={[]} poolStatus="error" />);
+
+      const dropZone = screen.getByText('Drag & drop CSV file here').parentElement!;
+      const file = createMockFile('Mike Trout,LAA');
+      fireEvent.drop(dropZone, { dataTransfer: { files: [file], types: ['Files'] } });
+
+      expect(file.text).not.toHaveBeenCalled();
+      expect(screen.getByText('Drag & drop CSV file here')).toBeInTheDocument();
+      expect(screen.queryByText(/players matched/)).not.toBeInTheDocument();
+    });
+
+    it('retries loading player data', async () => {
+      const onRetryPools = jest.fn();
+      render(<ImportSheet {...defaultProps} availablePlayers={[]} poolStatus="error" onRetryPools={onRetryPools} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+
+      expect(onRetryPools).toHaveBeenCalledTimes(1);
+    });
+
+    it('disables import even when a preview is showing', async () => {
+      const { rerender } = render(<ImportSheet {...defaultProps} />);
+
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await userEvent.upload(fileInput, createMockFile('Mike Trout,LAA'));
+      expect(await screen.findByRole('button', { name: 'Import 1 Player' })).toBeEnabled();
+
+      rerender(<ImportSheet {...defaultProps} poolStatus="error" />);
+
+      expect(screen.getByRole('button', { name: 'Import 1 Player' })).toBeDisabled();
+    });
+  });
+
+  describe('while player data is loading', () => {
+    it('explains the wait and does not accept files', () => {
+      render(<ImportSheet {...defaultProps} availablePlayers={[]} poolStatus="loading" />);
+
+      const file = createMockFile('Mike Trout,LAA');
+      const dropZone = screen.getByText('Drag & drop CSV file here').parentElement!;
+      fireEvent.drop(dropZone, { dataTransfer: { files: [file], types: ['Files'] } });
+
+      expect(screen.getByRole('status')).toHaveTextContent('Loading players.');
+      expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled();
+      expect(file.text).not.toHaveBeenCalled();
+    });
+  });
+
+  it('explains being offline and does not accept files', () => {
+    render(<ImportSheet {...defaultProps} availablePlayers={[]} poolStatus="offline" />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent("You're offline. You can import players when you reconnect.");
+    expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled();
+  });
+
+  describe('when the file leaves out current draft list players', () => {
+    const uploadTrout = async () => {
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await userEvent.upload(fileInput, createMockFile('Mike Trout,LAA'));
+      await screen.findByText(/players matched/);
+    };
+
+    it.each([
+      ['1 player', ['mlb.p.1', 'mlb.p.2']],
+      ['2 players', ['mlb.p.1', 'mlb.p.2', 'mlb.p.3']],
+    ])('warns that replacing removes %s', async (count, keys) => {
+      render(<ImportSheet {...defaultProps} existingPlayerKeys={new Set(keys)} />);
+      await userEvent.click(screen.getByLabelText('Replace existing list'));
+
+      await uploadTrout();
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        `Importing will remove ${count} from your current draft list.`
+      );
+    });
+
+    it('does not warn when replacing keeps every player', async () => {
+      render(<ImportSheet {...defaultProps} existingPlayerKeys={new Set(['mlb.p.1'])} />);
+      await userEvent.click(screen.getByLabelText('Replace existing list'));
+
+      await uploadTrout();
+
+      expect(screen.queryByText(/Importing will remove/)).not.toBeInTheDocument();
+    });
+
+    it('does not warn when appending', async () => {
+      render(<ImportSheet {...defaultProps} existingPlayerKeys={new Set(['mlb.p.2'])} />);
+
+      await uploadTrout();
+
+      expect(screen.queryByText(/Importing will remove/)).not.toBeInTheDocument();
+    });
+  });
+
+  it('explains the player limit when names are unmatched', async () => {
+    render(<ImportSheet {...defaultProps} />);
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await userEvent.upload(fileInput, createMockFile('Unknown Player,XXX'));
+
+    expect(await screen.findByText(/Only players on your draft list and the top 500 batters and 400 pitchers/)).toBeInTheDocument();
+  });
+
   describe('cancel and close', () => {
     it('calls onOpenChange when cancel is clicked', async () => {
       const onOpenChange = jest.fn();

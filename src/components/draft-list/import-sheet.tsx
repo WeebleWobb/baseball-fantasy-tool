@@ -22,6 +22,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import { PLAYER_POOL_LIMITS } from '@/lib/constants';
 import {
   validateFile,
   parseCSV,
@@ -37,6 +38,9 @@ import type { StoredDraftPlayer } from '@/types/draft-list';
 
 type ImportMode = 'replace' | 'append';
 
+/** Names can only be matched when player data is 'ready' */
+export type PoolStatus = 'ready' | 'loading' | 'offline' | 'error';
+
 interface ImportSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -46,6 +50,8 @@ interface ImportSheetProps {
     players: StoredDraftPlayer[],
     mode: ImportMode
   ) => { success: boolean; error?: string };
+  poolStatus?: PoolStatus;
+  onRetryPools?: () => void;
 }
 
 interface ImportState {
@@ -76,7 +82,10 @@ export function ImportSheet({
   availablePlayers,
   existingPlayerKeys,
   onImport,
+  poolStatus = 'ready',
+  onRetryPools,
 }: ImportSheetProps) {
+  const poolUnavailable = poolStatus !== 'ready';
   const [state, setState] = React.useState<ImportState>(initialState);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -109,6 +118,8 @@ export function ImportSheet({
 
   const handleFileSelect = React.useCallback(
     async (file: File) => {
+      if (poolUnavailable) return;
+
       // Validate file
       const validation = validateFile(file);
       if (!validation.valid) {
@@ -130,7 +141,7 @@ export function ImportSheet({
         error: result.error,
       }));
     },
-    [processFile, state.layout, state.mode]
+    [processFile, state.layout, state.mode, poolUnavailable]
   );
 
   const handleModeChange = React.useCallback(
@@ -188,7 +199,7 @@ export function ImportSheet({
 
   const handleImport = React.useCallback(() => {
     const matchedCount = state.matches.filter((m) => m.matched !== null).length;
-    if (matchedCount === 0) return;
+    if (poolUnavailable || matchedCount === 0) return;
 
     const players = toStoredPlayers(state.matches);
     const result = onImport(players, state.mode);
@@ -198,11 +209,18 @@ export function ImportSheet({
     } else {
       setState((prev) => ({ ...prev, error: result.error || 'Import failed' }));
     }
-  }, [state.matches, state.mode, onImport, onOpenChange]);
+  }, [state.matches, state.mode, onImport, onOpenChange, poolUnavailable]);
 
   const matchedCount = state.matches.filter((m) => m.matched !== null).length;
   const unmatchedCount = state.matches.filter((m) => m.matched === null).length;
   const totalCount = state.matches.length + state.duplicateCount;
+
+  // Replace drops every current player the file doesn't match
+  const matchedKeys = new Set(state.matches.map((m) => m.matched?.player_key));
+  const removedCount =
+    state.mode === 'replace' && matchedCount > 0
+      ? [...existingPlayerKeys].filter((key) => !matchedKeys.has(key)).length
+      : 0;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -265,6 +283,33 @@ export function ImportSheet({
             </RadioGroup>
           </div>
 
+          {poolStatus === 'error' && (
+            <div
+              role="alert"
+              className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded-md flex items-center gap-2 text-destructive text-sm"
+            >
+              <FileWarning className="h-4 w-4 flex-shrink-0" />
+              Player data couldn&apos;t load from Yahoo, so imported names can&apos;t be matched yet.
+              {onRetryPools && (
+                <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={onRetryPools}>
+                  Try Again
+                </Button>
+              )}
+            </div>
+          )}
+
+          {poolStatus === 'offline' && (
+            <p role="alert" className="mb-4 text-sm text-destructive">
+              You&apos;re offline. You can import players when you reconnect.
+            </p>
+          )}
+
+          {poolStatus === 'loading' && (
+            <p role="status" className="mb-4 text-sm text-muted-foreground">
+              Loading players. You can choose a file when they&apos;re ready.
+            </p>
+          )}
+
           {/* Error Display */}
           {state.error && (
             <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded-md flex items-center gap-2 text-destructive text-sm">
@@ -292,6 +337,7 @@ export function ImportSheet({
                 type="button"
                 variant="outline"
                 size="sm"
+                disabled={poolUnavailable}
                 onClick={() => fileInputRef.current?.click()}
               >
                 Choose CSV File
@@ -369,7 +415,15 @@ export function ImportSheet({
 
               {unmatchedCount > 0 && (
                 <p className="mt-3 text-xs text-muted-foreground">
-                  Unmatched players will not be imported.
+                  Unmatched players will not be imported. Only players on your draft list and the
+                  top {PLAYER_POOL_LIMITS.ALL_BATTERS} batters and {PLAYER_POOL_LIMITS.ALL_PITCHERS} pitchers from last season can be matched.
+                </p>
+              )}
+
+              {removedCount > 0 && (
+                <p role="alert" className="mt-3 flex items-center gap-2 text-sm text-amber-600">
+                  <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+                  Importing will remove {removedCount} player{removedCount !== 1 ? 's' : ''} from your current draft list.
                 </p>
               )}
             </>
@@ -381,7 +435,7 @@ export function ImportSheet({
             Cancel
           </Button>
           {state.step === 'preview' && (
-            <Button onClick={handleImport} disabled={matchedCount === 0}>
+            <Button onClick={handleImport} disabled={poolUnavailable || matchedCount === 0}>
               Import {matchedCount} Player{matchedCount !== 1 ? 's' : ''}
             </Button>
           )}

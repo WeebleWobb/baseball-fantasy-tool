@@ -7,8 +7,8 @@ import {
   setupDraftListMock,
   setupPlayersManagerMock,
   setupInfiniteScrollMock,
-  mockUseYahooFantasy,
-  createMockYahooFantasyHook,
+  mockUsePlayerPool,
+  createMockPlayerPoolResult,
 } from '@/__tests__/utils/test-mocks';
 import {
   mockMixedPlayersWithRank,
@@ -16,6 +16,7 @@ import {
   mockDraftListMultiple,
   mockDraftListWithPitcher,
 } from '@/__tests__/utils/test-fixtures';
+import { createMockFile } from '@/__tests__/utils/test-helpers';
 import type { usePlayersManager } from '@/hooks/use-players-manager';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 import type { StoredDraftPlayer } from '@/types/draft-list';
@@ -69,26 +70,26 @@ describe('DraftListBuilder', () => {
     players?: PlayerWithRank[];
     playersManagerOverrides?: Partial<ReturnType<typeof usePlayersManager>>;
     importSheetOpen?: boolean;
+    poolError?: Error | null;
   } = {}) => {
     const {
       draftList = [],
       players = mockMixedPlayersWithRank,
       playersManagerOverrides = {},
       importSheetOpen = false,
+      poolError = null,
     } = options;
 
     draftListMocks = setupDraftListMock(draftList);
     playersManagerMocks = setupPlayersManagerMock(players, playersManagerOverrides);
     setupInfiniteScrollMock();
 
-    // Setup useYahooFantasy mock for import matching
-    mockUseYahooFantasy.mockReturnValue(createMockYahooFantasyHook({
-      usePlayersComprehensive: jest.fn().mockReturnValue({
-        data: players,
-        isLoading: false,
-        error: null,
-      }),
-    }));
+    // Player pools for import matching
+    mockUsePlayerPool.mockReturnValue(
+      createMockPlayerPoolResult(
+        poolError ? ({ data: undefined, error: poolError } as Parameters<typeof createMockPlayerPoolResult>[0]) : { data: players }
+      )
+    );
 
     const onImportSheetOpenChange = jest.fn();
 
@@ -356,6 +357,12 @@ describe('DraftListBuilder', () => {
 
       expect(screen.getByText('No players found.')).toBeInTheDocument();
     });
+
+    it('should explain the player limit when a search finds nobody', () => {
+      setup({ players: [], playersManagerOverrides: { searchTerm: 'Deep Bench' } });
+
+      expect(screen.getByText('Search covers the top 500 batters and 400 pitchers.')).toBeInTheDocument();
+    });
   });
 
   describe('position display', () => {
@@ -492,5 +499,142 @@ describe('DraftListBuilder', () => {
 
       expect(screen.getByText('2 players in your draft list')).toBeInTheDocument();
     });
+  });
+
+  describe('CSV import matching', () => {
+    type PoolOverrides = Record<string, unknown>;
+
+    // Separate results for the batter and pitcher pools
+    const mockPools = (batters: PoolOverrides, pitchers: PoolOverrides) => {
+      setupDraftListMock();
+      setupPlayersManagerMock(mockMixedPlayersWithRank);
+      setupInfiniteScrollMock();
+      mockUsePlayerPool.mockImplementation(({ playerType }) =>
+        createMockPlayerPoolResult(playerType === 'ALL_BATTERS' ? batters : pitchers)
+      );
+    };
+
+    const renderBuilder = () =>
+      render(<DraftListBuilder importSheetOpen onImportSheetOpenChange={jest.fn()} />, {
+        wrapper: ({ children }) => <TooltipProvider>{children}</TooltipProvider>,
+      });
+
+    const uploadCsv = async (content: string) => {
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await userEvent.upload(fileInput, createMockFile(content));
+    };
+
+    it('should match names in the player pool and report names outside it as not found', async () => {
+      setup({ importSheetOpen: true });
+      const inPool = mockMixedPlayersWithRank[0];
+
+      await uploadCsv(`${inPool.name.full},${inPool.editorial_team_abbr}\nDeep Bench Prospect,XXX`);
+
+      await waitFor(() => {
+        expect(screen.getByText(/1 of 2 players matched/)).toBeInTheDocument();
+      });
+      expect(screen.getByText('Deep Bench Prospect')).toBeInTheDocument();
+      expect(screen.getByText('Not found')).toBeInTheDocument();
+    });
+
+    it('should explain when the player pool failed to load', () => {
+      setup({ importSheetOpen: true, poolError: new Error('Forbidden') });
+
+      expect(
+        screen.getByText("Player data couldn't load from Yahoo, so imported names can't be matched yet.")
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled();
+    });
+
+    it('should wait until both pools have loaded', () => {
+      mockPools({}, { data: undefined, isLoading: true, isFetching: true });
+      renderBuilder();
+
+      expect(screen.getByText(/^Loading players\./)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled();
+    });
+
+    it('should keep import available when a refetch fails but both pools are cached', () => {
+      mockPools({ error: new Error('Too many requests') }, {});
+      renderBuilder();
+
+      expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeEnabled();
+    });
+
+    it('should block import while offline with a pool missing', () => {
+      mockPools({}, { data: undefined, isPaused: true });
+      renderBuilder();
+
+      expect(screen.getByText("You're offline. You can import players when you reconnect.")).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Choose CSV File' })).toBeDisabled();
+    });
+
+    it('should keep draft list players outside the pools when replacing the list', async () => {
+      const outsidePool: StoredDraftPlayer = {
+        player_key: 'mlb.p.620', name: 'Deep Bench', team: 'ORC', position: 'OF', originalRank: 620,
+      };
+      mockPools({ data: mockMixedPlayersWithRank }, { data: mockMixedPlayersWithRank });
+      const { importPlayers } = setupDraftListMock([outsidePool]);
+      renderBuilder();
+
+      await userEvent.click(screen.getByLabelText('Replace existing list'));
+      await uploadCsv('Deep Bench,ORC');
+      await userEvent.click(await screen.findByRole('button', { name: 'Import 1 Player' }));
+
+      expect(importPlayers).toHaveBeenCalledWith([{ ...outsidePool, originalRank: 1 }], 'replace');
+    });
+
+    it.each([
+      ['a multi-word first name', 'Juan Carlos Smith', 'Juan Smith'],
+      ['a suffix', 'Luis Garcia Jr.', 'L Garcia'],
+    ])('should match a draft list player outside the pools who has %s', async (_case, storedName, csvName) => {
+      const outsidePool: StoredDraftPlayer = {
+        player_key: 'mlb.p.620', name: storedName, team: 'ORC', position: 'OF', originalRank: 620,
+      };
+      mockPools({ data: mockMixedPlayersWithRank }, { data: mockMixedPlayersWithRank });
+      const { importPlayers } = setupDraftListMock([outsidePool]);
+      renderBuilder();
+
+      await userEvent.click(screen.getByLabelText('Replace existing list'));
+      await uploadCsv(`${csvName},ORC\nSomeone Else Jr.,ORC`);
+      await userEvent.click(await screen.findByRole('button', { name: 'Import 1 Player' }));
+
+      expect(importPlayers).toHaveBeenCalledWith([{ ...outsidePool, originalRank: 1 }], 'replace');
+    });
+
+    it('should retry only the pool that failed', async () => {
+      const refetchBatters = jest.fn();
+      const refetchPitchers = jest.fn();
+      mockPools(
+        { refetch: refetchBatters },
+        { data: undefined, error: new Error('Forbidden'), refetch: refetchPitchers }
+      );
+      renderBuilder();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+
+      expect(refetchPitchers).toHaveBeenCalledTimes(1);
+      expect(refetchBatters).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should explain being offline instead of showing no players', () => {
+    setup({ players: [], playersManagerOverrides: { isOffline: true } });
+
+    expect(screen.getByText("You're offline. Players will load when you reconnect.")).toBeInTheDocument();
+    expect(screen.queryByText('No players found.')).not.toBeInTheDocument();
+  });
+
+  it('should show an error with a retry when available players fail to load', async () => {
+    const refetch = jest.fn();
+    setup({ players: [], playersManagerOverrides: { error: new Error('Forbidden'), refetch } });
+
+    expect(screen.getByText("Couldn't load players from Yahoo.")).toBeInTheDocument();
+    expect(screen.queryByText('No players found.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Showing 0 of 0/)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 });

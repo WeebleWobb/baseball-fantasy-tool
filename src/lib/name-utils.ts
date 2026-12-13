@@ -3,6 +3,9 @@
  * Used by both CSV import and export functionality.
  */
 
+/** Generational suffix at the end of a name, e.g. " Jr." or " III" */
+export const NAME_SUFFIX = /\s+(jr\.?|sr\.?|i{1,3}|iv|v)$/i;
+
 /**
  * Remove parenthetical suffixes like "(Batter)" or "(Pitcher)"
  */
@@ -39,6 +42,6 @@ export function stripDiacritics(str: string): string {
 export function normalizeName(name: string): string {
   return stripDiacritics(cleanName(name))
     .toLowerCase()
-    .replace(/\s+(jr\.?|sr\.?|i{1,3}|iv|v)$/i, '')
+    .replace(NAME_SUFFIX, '')
     .trim();
 }
