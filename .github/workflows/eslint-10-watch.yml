@@ -28,11 +28,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # Newest stable 10.x, since a plugin may only support a later 10.x release
+          versions=$(npm view eslint versions --json | tr -d '[]",')
+          eslint_10=$(npx --yes semver@7.7.2 --range "^10.0.0" $versions | tail -n 1)
+          echo "Newest ESLint 10: $eslint_10"
+
           blocked=""
           for plugin in eslint-plugin-react eslint-plugin-import eslint-plugin-jsx-a11y; do
             range=$(npm view "$plugin" peerDependencies.eslint)
             echo "$plugin peer eslint: $range"
-            if ! npx --yes semver@7.7.2 --range "$range" 10.0.0 > /dev/null; then
+            # An empty range matches every version, so count a missing one as blocked
+            if [ -z "$range" ] || ! npx --yes semver@7.7.2 --range "$range" "$eslint_10" > /dev/null; then
               blocked="$blocked $plugin"
             fi
           done
@@ -52,7 +58,7 @@ jobs:
 
           To upgrade:
           1. Remove the \`eslint\` and \`@eslint/js\` ignore entries from \`.github/dependabot.yml\`.
-          2. Wait for Dependabot to open the eslint group PR, or bump \`eslint\`, \`@eslint/js\` and the three plugins by hand.
+          2. Wait for Dependabot to open the eslint group PR, or bump \`eslint\`, \`@eslint/js\`, \`eslint-plugin-react\` and \`eslint-plugin-jsx-a11y\` by hand. \`eslint-plugin-import\` comes in through \`eslint-config-next\`, so run \`npm update eslint-plugin-import\` instead of adding it to \`package.json\`.
           3. Confirm \`eslint-config-next\` also installs cleanly with plain \`npm install\` (no \`--force\`).
           4. Delete \`.github/workflows/eslint-10-watch.yml\`.
 
