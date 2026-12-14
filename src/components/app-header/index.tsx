@@ -2,8 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { signOut } from 'next-auth/react';
-import { Icon, ListTodo, User, DoorClosed } from 'lucide-react';
-import { baseball } from '@lucide/lab';
+import { Baseball, ListTodo, User, DoorClosed } from 'lucide-react';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Separator } from '@/components/ui/separator';
 import { NavButton } from './nav-button';
@@ -39,7 +38,7 @@ export function AppHeader({ userProfile }: AppHeaderProps) {
       {/* Right side: Navigation */}
       <nav className="flex items-center gap-1">
         <NavButton
-          icon={<Icon iconNode={baseball} className="h-4 w-4" />}
+          icon={<Baseball className="h-4 w-4" />}
           label="Players"
           onClick={() => router.push('/')}
           isActive={pathname === '/'}
