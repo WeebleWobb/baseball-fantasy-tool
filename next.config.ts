@@ -7,6 +7,9 @@ export default function nextConfig(phase: string): NextConfig {
   const isDev = phase === PHASE_DEVELOPMENT_SERVER;
 
   return {
+    // Stop `next dev` from writing AGENTS.md; agent guidance lives in CLAUDE.md
+    agentRules: false,
+    experimental: { agentUpgrade: false },
     images: {
       remotePatterns: [{ protocol: 'https', hostname: 's.yimg.com' }],
     },
