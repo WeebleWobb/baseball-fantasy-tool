@@ -158,6 +158,21 @@ describe('Yahoo API Route', () => {
       expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 502, headers: NO_STORE })
     })
 
+    it('should give up on a stalled Yahoo request after 10 seconds and return 502', async () => {
+      const controller = new AbortController()
+      const timeoutSpy = jest.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
+      mockFetch.mockImplementation((_url, init) => new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('timed out')))
+        controller.abort()
+      }))
+
+      await setup()
+
+      expect(timeoutSpy).toHaveBeenCalledWith(10_000)
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 502, headers: NO_STORE })
+      timeoutSpy.mockRestore()
+    })
+
     it('should map unexpected errors to 502', async () => {
       mockFetch.mockRejectedValue(new Error('Unexpected'))
 

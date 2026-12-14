@@ -6,6 +6,9 @@ import { toAllowedYahooPath } from '@/lib/yahoo-endpoints';
 
 const YAHOO_FANTASY_BASE_URL = 'https://fantasysports.yahooapis.com/fantasy/v2';
 
+// Covers the whole response, body included; a stalled request becomes a 502 the client retries
+const YAHOO_TIMEOUT_MS = 10_000;
+
 // Upstream statuses passed through as-is; anything else becomes 502
 const PASSTHROUGH_STATUSES = new Set([401, 403, 404, 429]);
 
@@ -71,6 +74,7 @@ export async function GET(request: NextRequest) {
         'Accept': 'application/json',
       },
       cache: 'no-store',
+      signal: AbortSignal.timeout(YAHOO_TIMEOUT_MS),
     });
   } catch {
     return errorResponse('yahoo_error', 502);
