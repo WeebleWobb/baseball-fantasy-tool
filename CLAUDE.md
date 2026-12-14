@@ -6,7 +6,7 @@ This file holds only what can't be learned from the code: commands, gotchas, and
 
 ## Commands
 
-- Dev: `npm run dev` (HTTPS via `server.js`; Yahoo OAuth requires `localhost-key.pem` and `localhost.pem` in the root)
+- Dev: `npm run dev` (Next's built-in HTTPS; Yahoo OAuth requires `localhost-key.pem` and `localhost.pem` in the root)
 - Check work: `npm run lint` · `npm run type-check` · `npm test` · `npm run build`
 - One test file: `npm test -- src/__tests__/path/to/file.test.tsx`. Run Jest through the npm scripts, not bare `npx jest`: they enable Node's VM modules so Jest can load ESM-only packages (TanStack Table, marked).
 - Coverage: `npm run test:coverage`. Codecov requires 85% patch coverage, so new code ships with tests.
@@ -18,6 +18,7 @@ This file holds only what can't be learned from the code: commands, gotchas, and
 - **Feature folders' `index.tsx` is the main component, not a barrel.** Don't add barrel files.
 - **Fixed-height layouts are coupled to `100vh` calcs**: the players table (`data-table.tsx`, scroll area and empty-state cell) and the draft list panels (`panel-card.tsx`). Changing header, padding, or footer height means adjusting them.
 - **`overrides` in `package.json` are security pins** for dev-only `minimatch` and `glob`. To check if they're still needed, remove them in a scratch copy, run `npm install`, and confirm `npm ls minimatch glob` shows only patched versions. If a new alert names either package, check the pin first: it can hold back the fix.
+- **Next.js docs for the installed version** are in `node_modules/next/dist/docs/`. Check them before using a Next API: it may have changed since your training data.
 
 ## Browser testing
 

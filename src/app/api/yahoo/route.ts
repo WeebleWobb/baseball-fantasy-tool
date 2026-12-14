@@ -1,11 +1,13 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
-import axios, { AxiosError } from 'axios';
 import { getEnv } from '@/lib/schemas/env';
-import { logResponse } from '@/lib/schemas/dev-logger';
+import { logResponse } from '@/lib/dev-logger';
 import { toAllowedYahooPath } from '@/lib/yahoo-endpoints';
 
 const YAHOO_FANTASY_BASE_URL = 'https://fantasysports.yahooapis.com/fantasy/v2';
+
+// Covers the whole response, body included; a stalled request becomes a 502 the client retries
+const YAHOO_TIMEOUT_MS = 10_000;
 
 // Upstream statuses passed through as-is; anything else becomes 502
 const PASSTHROUGH_STATUSES = new Set([401, 403, 404, 429]);
@@ -64,23 +66,35 @@ export async function GET(request: NextRequest) {
     return fixtureResponse(path);
   }
 
+  let response: Response;
   try {
-    const response = await axios.get(`${YAHOO_FANTASY_BASE_URL}${path}`, {
+    response = await fetch(`${YAHOO_FANTASY_BASE_URL}${path}?format=json`, {
       headers: {
         'Authorization': `Bearer ${token.accessToken}`,
         'Accept': 'application/json',
-        'Content-Type': 'application/json',
       },
-      params: {
-        format: 'json'
-      }
+      cache: 'no-store',
+      signal: AbortSignal.timeout(YAHOO_TIMEOUT_MS),
     });
-
-    // Log response in development for schema building
-    logResponse(path, response.data);
-
-    return NextResponse.json(response.data, { headers: NO_STORE_HEADERS });
-  } catch (error: unknown) {
-    return upstreamErrorResponse(error instanceof AxiosError ? error.response?.status : undefined);
+  } catch {
+    return errorResponse('yahoo_error', 502);
   }
+
+  if (!response.ok) {
+    // An unread body can hold its connection open. Not awaited, so it can't delay or change the reply.
+    response.body?.cancel().catch(() => undefined);
+    return upstreamErrorResponse(response.status);
+  }
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    return errorResponse('yahoo_error', 502);
+  }
+
+  // Log response in development for schema building
+  logResponse(path, data);
+
+  return NextResponse.json(data, { headers: NO_STORE_HEADERS });
 }
