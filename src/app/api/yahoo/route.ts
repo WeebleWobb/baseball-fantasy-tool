@@ -77,6 +77,8 @@ export async function GET(request: NextRequest) {
   }
 
   if (!response.ok) {
+    // An unread body can hold its connection open. Not awaited, so it can't delay or change the reply.
+    response.body?.cancel().catch(() => undefined);
     return upstreamErrorResponse(response.status);
   }
 

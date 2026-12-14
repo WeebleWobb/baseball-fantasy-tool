@@ -132,6 +132,16 @@ describe('Yahoo API Route', () => {
       expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status, headers: NO_STORE })
     })
 
+    it('should cancel the unread error body and reply even if cancelling fails', async () => {
+      const cancel = jest.fn().mockRejectedValue(new Error('already closed'))
+      mockFetch.mockResolvedValue({ ok: false, status: 403, body: { cancel } } as unknown as Response)
+
+      await setup()
+
+      expect(cancel).toHaveBeenCalledTimes(1)
+      expect(mockNextResponseJson).toHaveBeenCalledWith({ error: 'yahoo_error' }, { status: 403, headers: NO_STORE })
+    })
+
     it('should map other upstream statuses to 502', async () => {
       mockFetch.mockResolvedValue(createFetchResponse('boom', 500))
 
