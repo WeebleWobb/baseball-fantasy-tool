@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
-import { useUserInfo } from "@/hooks/use-yahoo-fantasy";
 import { LoadingScreen } from "@/components/loading-screen";
 import { SignInScreen } from "@/components/sign-in-screen";
 import { Button } from "@/components/ui/button";
@@ -15,7 +14,6 @@ interface AuthGuardProps {
 export function AuthGuard({ children }: AuthGuardProps) {
   const pathname = usePathname();
   const { data: session, status } = useSession();
-  const { isLoading: isLoadingUserInfo } = useUserInfo();
   const refreshFailed = session?.error === 'RefreshAccessTokenError';
   const signingOut = useRef(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
@@ -53,7 +51,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
     );
   }
 
-  if (status === "loading" || isLoadingUserInfo || refreshFailed) {
+  if (status === "loading" || refreshFailed) {
     return <LoadingScreen />;
   }
 

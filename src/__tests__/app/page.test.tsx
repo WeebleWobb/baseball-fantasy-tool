@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Home from '@/app/page'
+import { YahooApiError } from '@/lib/yahoo-fantasy'
 import {
   mockUseUserInfo,
   mockSignIn,
@@ -80,6 +81,40 @@ describe('Home Page', () => {
     expect(screen.getByText('Sign Out')).toBeInTheDocument()
     expect(screen.getByText('Mike Trout')).toBeInTheDocument()
     expect(screen.getByText('T')).toBeInTheDocument() // Avatar fallback
+  })
+
+  it('should render the app while user info is still loading, then show the name', () => {
+    setupAuthenticatedMocks()
+    mockUseUserInfo.mockReturnValue(createMockUserInfoResult({ data: undefined, isLoading: true }))
+
+    const { rerender } = renderWithProviders()
+
+    expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
+    expect(screen.getByText('Welcome, User')).toBeInTheDocument()
+    expect(screen.getByText('Mike Trout')).toBeInTheDocument()
+
+    mockUseUserInfo.mockReturnValue(createMockUserInfoResult())
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <Home />
+      </QueryClientProvider>
+    )
+
+    expect(screen.getByText('Welcome, Test User')).toBeInTheDocument()
+  })
+
+  it('should render the app when user info fails with a 4xx', () => {
+    setupAuthenticatedMocks()
+    mockUseUserInfo.mockReturnValue(createMockUserInfoResult({
+      data: undefined,
+      error: new YahooApiError(403, 'yahoo_error'),
+    }))
+
+    renderWithProviders()
+
+    expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
+    expect(screen.getByText('Welcome, User')).toBeInTheDocument()
+    expect(screen.getByText('Mike Trout')).toBeInTheDocument()
   })
 
   it('should handle empty players data', () => {
