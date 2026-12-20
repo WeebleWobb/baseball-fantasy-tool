@@ -3,23 +3,16 @@ import { usePathname } from 'next/navigation'
 import { AuthGuard } from '@/components/auth-guard'
 import {
   mockUseSession,
-  mockUseUserInfo,
   mockSignIn,
   mockSignOut,
   createMockSessionAuthenticated,
-  createMockUserInfoResult,
-  setupUnauthenticatedState,
+  createMockSessionUnauthenticated,
 } from '@/__tests__/utils/test-mocks'
 
 jest.mock('next-auth/react', () => ({
   useSession: jest.fn(),
   signIn: jest.fn(),
   signOut: jest.fn(),
-}))
-
-jest.mock('@/hooks/use-yahoo-fantasy', () => ({
-  useUserInfo: jest.fn(),
-  usePlayerPool: jest.fn(),
 }))
 
 jest.mock('next/navigation', () => ({
@@ -29,7 +22,6 @@ jest.mock('next/navigation', () => ({
 describe('AuthGuard', () => {
   const setup = (session = createMockSessionAuthenticated()) => {
     mockUseSession.mockReturnValue(session)
-    mockUseUserInfo.mockReturnValue(createMockUserInfoResult())
     return render(
       <AuthGuard>
         <p>Protected content</p>
@@ -50,7 +42,7 @@ describe('AuthGuard', () => {
   })
 
   it('should return signed-out users to the page they opened after sign-in', () => {
-    setupUnauthenticatedState()
+    mockUseSession.mockReturnValue(createMockSessionUnauthenticated())
 
     render(<AuthGuard>Protected content</AuthGuard>)
     fireEvent.click(screen.getByRole('button', { name: 'Sign In With Yahoo' }))
