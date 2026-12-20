@@ -59,6 +59,7 @@ describe('AppHeader', () => {
       render(<AppHeader userProfile={{ displayName: 'Test User', profileUrl }} />)
 
       expect(screen.queryByRole('link', { name: 'Profile' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Profile' })).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Sign Out' })).toBeInTheDocument()
     })
   })
