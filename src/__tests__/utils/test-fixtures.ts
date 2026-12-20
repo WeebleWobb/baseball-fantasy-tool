@@ -164,6 +164,13 @@ export const mockStoredDraftPlayers = {
     position: 'SP',
     originalRank: 3,
   },
+  garciaJr: {
+    player_key: '431.p.10501',
+    name: 'Luis Garcia Jr.',
+    team: 'WSH',
+    position: '2B',
+    originalRank: 4,
+  },
 }
 
 export const mockDraftListSingle = [mockStoredDraftPlayers.trout]

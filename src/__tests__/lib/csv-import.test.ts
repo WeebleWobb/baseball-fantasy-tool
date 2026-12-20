@@ -202,6 +202,11 @@ describe('csv-import', () => {
         name: { full: 'Aaron Judge', first: 'Aaron', last: 'Judge' },
         editorial_team_abbr: 'NYY',
       }),
+      createMockPlayerWithRank({
+        player_key: 'mlb.p.4',
+        name: { full: 'Luis Garcia Jr.', first: 'Luis', last: 'Garcia Jr.' },
+        editorial_team_abbr: 'WSH',
+      }),
     ];
 
     it('matches exact full name', () => {
@@ -225,6 +230,18 @@ describe('csv-import', () => {
       const results = matchPlayers(parsed, mockPlayers);
       expect(results).toHaveLength(1);
       expect(results[0].matched?.player_key).toBe('mlb.p.3');
+    });
+
+    it('matches a last name alone by team', () => {
+      const parsed = [{ name: 'Judge', team: 'NYY', rawRow: ['Judge', 'NYY'] }];
+      const results = matchPlayers(parsed, mockPlayers);
+      expect(results[0].matched?.player_key).toBe('mlb.p.3');
+    });
+
+    it('matches by last name and team when the name has a suffix', () => {
+      const parsed = [{ name: 'L. Garcia Jr.', team: 'WSH', rawRow: ['L. Garcia Jr.', 'WSH'] }];
+      const results = matchPlayers(parsed, mockPlayers);
+      expect(results[0].matched?.player_key).toBe('mlb.p.4');
     });
 
     it('returns no match for unknown player', () => {

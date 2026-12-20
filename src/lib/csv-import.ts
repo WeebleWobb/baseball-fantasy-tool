@@ -4,7 +4,7 @@
  */
 
 import Papa from 'papaparse';
-import { normalizeName } from './name-utils';
+import { normalizeName, splitName } from './name-utils';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 import type { StoredDraftPlayer } from '@/types/draft-list';
 
@@ -278,10 +278,10 @@ export function matchPlayers(
 
     // Try last name + team match if team provided
     if (parsed.team) {
-      // Extract last name from parsed name
-      const nameParts = parsed.name.trim().split(/\s+/);
-      const lastName = nameParts[nameParts.length - 1];
-      const normalizedLast = normalizeName(lastName);
+      // Last name keeps its suffix ("Garcia Jr."), matching how player.name.last is keyed.
+      // A one-word name ("Judge") comes back as firstName and is the last name here.
+      const { firstName, lastName } = splitName(parsed.name);
+      const normalizedLast = normalizeName(lastName || firstName);
       const teamKey = `${normalizedLast}|${parsed.team.toLowerCase()}`;
 
       const teamMatch = byLastNameAndTeam.get(teamKey);

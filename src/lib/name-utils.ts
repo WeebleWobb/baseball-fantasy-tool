@@ -16,16 +16,21 @@ export function cleanName(name: string): string {
 /**
  * Split a full name into first and last name parts.
  * Handles multi-word first names (e.g., "Juan Carlos" -> firstName: "Juan Carlos")
+ * and keeps a generational suffix with the last name ("Luis Garcia Jr." -> "Garcia Jr.").
  */
 export function splitName(fullName: string): { firstName: string; lastName: string } {
   const cleaned = cleanName(fullName);
-  const parts = cleaned.split(/\s+/);
+  const suffixMatch = NAME_SUFFIX.exec(cleaned);
+  const base = suffixMatch ? cleaned.slice(0, suffixMatch.index) : cleaned;
+  const suffix = suffixMatch ? ` ${suffixMatch[1]}` : '';
+  const parts = base.split(/\s+/);
+
   if (parts.length === 1) {
-    return { firstName: parts[0], lastName: '' };
+    // "Garcia Jr." is a last name; a lone "Ohtani" stays a first name, as before
+    return suffix ? { firstName: '', lastName: `${parts[0]}${suffix}` } : { firstName: parts[0], lastName: '' };
   }
   const lastName = parts.pop() || '';
-  const firstName = parts.join(' ');
-  return { firstName, lastName };
+  return { firstName: parts.join(' '), lastName: `${lastName}${suffix}` };
 }
 
 /**
