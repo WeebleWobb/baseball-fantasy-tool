@@ -12,6 +12,27 @@ interface AppHeaderProps {
   userProfile: UserProfile;
 }
 
+/**
+ * First user-perceived character, so emoji like 🔥 or 🇺🇸 aren't split in half.
+ * Firefox before 125 lacks Intl.Segmenter; whole code points are the fallback there.
+ */
+function firstCharacter(text: string | undefined): string | undefined {
+  if (!text) return undefined;
+  if (typeof Intl.Segmenter !== 'function') return Array.from(text)[0];
+  const [first] = new Intl.Segmenter().segment(text);
+  return first?.segment;
+}
+
+/** Only an https link opens as the profile; anything else Yahoo sends hides the button */
+function isHttpsUrl(url: string | undefined): url is string {
+  if (!url) return false;
+  try {
+    return new URL(url).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export function AppHeader({ userProfile }: AppHeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -27,7 +48,7 @@ export function AppHeader({ userProfile }: AppHeaderProps) {
         <Avatar className="h-10 w-10">
           <AvatarImage src={userProfile.imageUrl || ''} alt="User Profile" />
           <AvatarFallback className="bg-[#7d2eff] text-white font-semibold">
-            {userProfile.displayName?.[0]?.toUpperCase() || 'U'}
+            {firstCharacter(userProfile.displayName)?.toUpperCase() || 'U'}
           </AvatarFallback>
         </Avatar>
         <span className="text-lg font-semibold">
@@ -50,12 +71,14 @@ export function AppHeader({ userProfile }: AppHeaderProps) {
           isActive={pathname === '/draft-list'}
         />
         <Separator orientation="vertical" className="h-6 mx-0.5" />
-        <NavButton
-          icon={<User className="h-4 w-4" />}
-          label="Profile"
-          href={userProfile.profileUrl || '#'}
-          external
-        />
+        {isHttpsUrl(userProfile.profileUrl) && (
+          <NavButton
+            icon={<User className="h-4 w-4" />}
+            label="Profile"
+            href={userProfile.profileUrl}
+            external
+          />
+        )}
         <NavButton
           icon={<DoorClosed className="h-4 w-4" />}
           label="Sign Out"
