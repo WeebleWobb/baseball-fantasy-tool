@@ -30,7 +30,7 @@
     "marked": "^18.4.1",
     "next": "^16.5.1",
     "next-auth": "^4.24.15",
-    "papaparse": "^5.7.1",
+    "papaparse": "^5.7.2",
     "radix-ui": "^1.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -48,7 +48,7 @@
     "@testing-library/user-event": "^14.6.15",
     "@types/jest": "^30.0.0",
     "@types/node": "^26",
-    "@types/papaparse": "^5.5.2",
+    "@types/papaparse": "^5.5.3",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
@@ -61,7 +61,7 @@
     "shadcn": "^4.24.1",
     "tailwindcss": "^4",
     "typescript": "^6",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.76.0"
   },
   "overrides": {
     "minimatch@>=7 <11.0.10": "^11.0.10",
