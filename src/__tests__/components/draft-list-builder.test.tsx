@@ -13,6 +13,7 @@ import {
 import {
   mockMixedPlayersWithRank,
   mockDraftListSingle,
+  mockStoredDraftPlayers,
   mockDraftListMultiple,
   mockDraftListWithPitcher,
 } from '@/__tests__/utils/test-fixtures';
@@ -253,9 +254,21 @@ describe('DraftListBuilder', () => {
   });
 
   describe('export functionality', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    // jsdom's Blob has no text()
+    const readBlob = (blob: Blob) => new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.readAsText(blob);
+    });
+
     const setupDownloadMocks = () => {
       const mockClick = jest.fn();
-      globalThis.URL.createObjectURL = jest.fn().mockReturnValue('blob:test-url');
+      const mockCreateObjectURL = jest.fn().mockReturnValue('blob:test-url');
+      globalThis.URL.createObjectURL = mockCreateObjectURL;
       globalThis.URL.revokeObjectURL = jest.fn();
 
       const originalCreateElement = document.createElement.bind(document);
@@ -268,7 +281,7 @@ describe('DraftListBuilder', () => {
         return originalCreateElement(tag);
       });
 
-      return { mockClick };
+      return { mockClick, mockCreateObjectURL };
     };
 
     it('should render export button', () => {
@@ -317,6 +330,24 @@ describe('DraftListBuilder', () => {
 
       expect(mockClick).toHaveBeenCalled();
       jest.restoreAllMocks();
+    });
+
+    it.each([
+      { layout: null, expected: '"Luis, Garcia Jr.",WSH' },
+      { layout: 'Last name, First name | Team', expected: '"Garcia Jr., Luis",WSH' },
+      { layout: 'Single Column', expected: '"Luis Garcia Jr., WSH"' },
+    ])('should keep a name suffix with the last name ($expected)', async ({ layout, expected }) => {
+      const user = userEvent.setup();
+      setup({ draftList: [mockStoredDraftPlayers.garciaJr] });
+      const { mockCreateObjectURL } = setupDownloadMocks();
+
+      await user.click(screen.getByRole('button', { name: /export/i }));
+      if (layout) {
+        await user.click(screen.getByText(layout));
+      }
+      await user.click(screen.getByRole('button', { name: /export csv/i }));
+
+      expect(await readBlob(mockCreateObjectURL.mock.calls[0][0])).toBe(expected);
     });
   });
 

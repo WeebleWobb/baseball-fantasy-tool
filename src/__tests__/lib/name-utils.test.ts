@@ -24,6 +24,25 @@ describe('name-utils', () => {
     it('handles single names', () => {
       expect(splitName('Prince')).toEqual({ firstName: 'Prince', lastName: '' });
     });
+
+    it.each([
+      ['Luis Garcia Jr.', 'Luis', 'Garcia Jr.'],
+      ['Ken Griffey Jr', 'Ken', 'Griffey Jr'],
+      ['Ken Griffey Sr.', 'Ken', 'Griffey Sr.'],
+      ['Ronald Acuña Jr.', 'Ronald', 'Acuña Jr.'],
+      ['Michael Harris II', 'Michael', 'Harris II'],
+      ['Cal Ripken III', 'Cal', 'Ripken III'],
+      ['John Smith IV', 'John', 'Smith IV'],
+      ['Vladimir Guerrero Jr. (Batter)', 'Vladimir', 'Guerrero Jr.'],
+      ['Juan Carlos Garcia Jr.', 'Juan Carlos', 'Garcia Jr.'],
+      ['Luis Garcia  Jr.', 'Luis', 'Garcia Jr.'],
+    ])('keeps the suffix with the last name: %s', (fullName, firstName, lastName) => {
+      expect(splitName(fullName)).toEqual({ firstName, lastName });
+    });
+
+    it('treats a single name with a suffix as a last name', () => {
+      expect(splitName('Garcia Jr.')).toEqual({ firstName: '', lastName: 'Garcia Jr.' });
+    });
   });
 
   describe('stripDiacritics', () => {
