@@ -261,6 +261,8 @@ describe('csv-import', () => {
         ['L. Garcia Jr.', 'mlb.p.4'],
         ['L. Garcia Jr', 'mlb.p.4'],
         ['L. Garcia', 'mlb.p.5'],
+        ['Luis Garcia Jr.', 'mlb.p.4'],
+        ['Luis Garcia', 'mlb.p.5'],
       ])('matches %s to the player with the same suffix', (name, expected) => {
         // Both orders, so the result doesn't depend on which player is listed last
         for (const pool of [[garciaJr, garcia], [garcia, garciaJr]]) {
@@ -274,6 +276,14 @@ describe('csv-import', () => {
         expect(results[0].matched).toBeNull();
       });
 
+      it.each([
+        ['Luis Garcia Jr.', garcia],
+        ['Luis Garcia', garciaJr],
+      ])('matches the full name %s when only the other form is listed', (name, player) => {
+        const results = matchPlayers([{ name, rawRow: [name] }], [player]);
+        expect(results[0].matched?.player_key).toBe(player.player_key);
+      });
+
       it('leaves the row unmatched when the last name is ambiguous', () => {
         const results = matchPlayers(
           [{ name: 'J. Ramirez', team: 'CLE', rawRow: ['J. Ramirez', 'CLE'] }],
@@ -282,6 +292,17 @@ describe('csv-import', () => {
         expect(results[0].matched).toBeNull();
         expect(results[0].confidence).toBe('none');
       });
+    });
+
+    it.each([
+      ['in both pools', '469.p.1'],
+      ["saved under last season's key", '458.p.1'],
+    ])('matches a player listed twice, %s, to the later entry', (_case, firstKey) => {
+      const trout = { name: { full: 'Mike Trout', first: 'Mike', last: 'Trout' }, editorial_team_abbr: 'LAA' };
+      const earlier = createMockPlayerWithRank({ ...trout, player_key: firstKey });
+      const later = createMockPlayerWithRank({ ...trout, player_key: '469.p.1' });
+      const results = matchPlayers([{ name: 'M. Trout', team: 'LAA', rawRow: ['M. Trout', 'LAA'] }], [earlier, later]);
+      expect(results[0].matched).toBe(later);
     });
 
     it('returns no match for unknown player', () => {

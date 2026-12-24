@@ -8,9 +8,14 @@ import { NAME_SUFFIX, cleanName, normalizeName, splitName, stripDiacritics } fro
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 import type { StoredDraftPlayer } from '@/types/draft-list';
 
-/** Last name for matching with its suffix kept: "García Jr." -> "garcia jr" */
-function lastNameKey(name: string): string {
+/** Name for matching with its suffix kept: "García Jr." -> "garcia jr" */
+function nameKey(name: string): string {
   return stripDiacritics(cleanName(name)).toLowerCase().replaceAll('.', '').replaceAll(/\s+/g, ' ').trim();
+}
+
+/** Player id without the season's game key: "458.p.1" -> "1" */
+function playerId(player: PlayerWithRank): string | undefined {
+  return player.player_key.split('.p.').pop();
 }
 
 // File validation constants
@@ -260,29 +265,32 @@ export function matchPlayers(
   availablePlayers: PlayerWithRank[]
 ): MatchResult[] {
   // Build lookup maps for efficient matching
+  const byFullName = new Map<string, PlayerWithRank>();
   const byNormalizedFullName = new Map<string, PlayerWithRank>();
   // Last name + team, keyed with the suffix kept ("garcia jr|wsh") and stripped ("garcia|wsh").
-  // null marks a key two players share, so the row stays unmatched instead of guessing.
+  // null marks a key two different players share, so the row stays unmatched instead of guessing.
   const byLastAndTeam = new Map<string, PlayerWithRank | null>();
   const byBaseLastAndTeam = new Map<string, PlayerWithRank | null>();
   const addUnique = (map: Map<string, PlayerWithRank | null>, key: string, player: PlayerWithRank) => {
-    map.set(key, map.has(key) ? null : player);
+    // One player can be listed twice (both pools, or saved under last season's key). The later entry wins.
+    const existing = map.get(key);
+    const isNewOrSame = existing === undefined || (existing !== null && playerId(existing) === playerId(player));
+    map.set(key, isNewOrSame ? player : null);
   };
 
   for (const player of availablePlayers) {
-    const normalizedFull = normalizeName(player.name.full);
-    byNormalizedFullName.set(normalizedFull, player);
+    byFullName.set(nameKey(player.name.full), player);
+    byNormalizedFullName.set(normalizeName(player.name.full), player);
 
     const team = player.editorial_team_abbr.toLowerCase();
-    addUnique(byLastAndTeam, `${lastNameKey(player.name.last)}|${team}`, player);
+    addUnique(byLastAndTeam, `${nameKey(player.name.last)}|${team}`, player);
     addUnique(byBaseLastAndTeam, `${normalizeName(player.name.last)}|${team}`, player);
   }
 
   return parsedRows.map((parsed) => {
-    const normalizedName = normalizeName(parsed.name);
-
-    // Try exact match on full name
-    const exactMatch = byNormalizedFullName.get(normalizedName);
+    // Try the full name with its suffix first, then without, since a CSV or Yahoo may leave it off
+    const exactMatch =
+      byFullName.get(nameKey(parsed.name)) ?? byNormalizedFullName.get(normalizeName(parsed.name));
     if (exactMatch) {
       return { parsed, matched: exactMatch, confidence: 'exact' as const };
     }
@@ -296,7 +304,7 @@ export function matchPlayers(
 
       // "Garcia Jr." only matches a "Garcia Jr."; a plain "Garcia" also matches a lone "Garcia Jr."
       const teamMatch =
-        byLastAndTeam.get(`${lastNameKey(last)}|${team}`) ??
+        byLastAndTeam.get(`${nameKey(last)}|${team}`) ??
         (NAME_SUFFIX.test(last) ? undefined : byBaseLastAndTeam.get(`${normalizeName(last)}|${team}`));
       if (teamMatch) {
         return { parsed, matched: teamMatch, confidence: 'exact' as const };
