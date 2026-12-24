@@ -4,9 +4,14 @@
  */
 
 import Papa from 'papaparse';
-import { normalizeName, splitName } from './name-utils';
+import { NAME_SUFFIX, cleanName, normalizeName, splitName, stripDiacritics } from './name-utils';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 import type { StoredDraftPlayer } from '@/types/draft-list';
+
+/** Last name for matching with its suffix kept: "García Jr." -> "garcia jr" */
+function lastNameKey(name: string): string {
+  return stripDiacritics(cleanName(name)).toLowerCase().replaceAll('.', '').replaceAll(/\s+/g, ' ').trim();
+}
 
 // File validation constants
 export const MAX_FILE_SIZE = 1024 * 1024; // 1MB
@@ -256,15 +261,21 @@ export function matchPlayers(
 ): MatchResult[] {
   // Build lookup maps for efficient matching
   const byNormalizedFullName = new Map<string, PlayerWithRank>();
-  const byLastNameAndTeam = new Map<string, PlayerWithRank>();
+  // Last name + team, keyed with the suffix kept ("garcia jr|wsh") and stripped ("garcia|wsh").
+  // null marks a key two players share, so the row stays unmatched instead of guessing.
+  const byLastAndTeam = new Map<string, PlayerWithRank | null>();
+  const byBaseLastAndTeam = new Map<string, PlayerWithRank | null>();
+  const addUnique = (map: Map<string, PlayerWithRank | null>, key: string, player: PlayerWithRank) => {
+    map.set(key, map.has(key) ? null : player);
+  };
 
   for (const player of availablePlayers) {
     const normalizedFull = normalizeName(player.name.full);
     byNormalizedFullName.set(normalizedFull, player);
 
-    const normalizedLast = normalizeName(player.name.last);
-    const teamKey = `${normalizedLast}|${player.editorial_team_abbr.toLowerCase()}`;
-    byLastNameAndTeam.set(teamKey, player);
+    const team = player.editorial_team_abbr.toLowerCase();
+    addUnique(byLastAndTeam, `${lastNameKey(player.name.last)}|${team}`, player);
+    addUnique(byBaseLastAndTeam, `${normalizeName(player.name.last)}|${team}`, player);
   }
 
   return parsedRows.map((parsed) => {
@@ -278,13 +289,15 @@ export function matchPlayers(
 
     // Try last name + team match if team provided
     if (parsed.team) {
-      // Last name keeps its suffix ("Garcia Jr."), matching how player.name.last is keyed.
       // A one-word name ("Judge") comes back as firstName and is the last name here.
       const { firstName, lastName } = splitName(parsed.name);
-      const normalizedLast = normalizeName(lastName || firstName);
-      const teamKey = `${normalizedLast}|${parsed.team.toLowerCase()}`;
+      const last = lastName || firstName;
+      const team = parsed.team.toLowerCase();
 
-      const teamMatch = byLastNameAndTeam.get(teamKey);
+      // "Garcia Jr." only matches a "Garcia Jr."; a plain "Garcia" also matches a lone "Garcia Jr."
+      const teamMatch =
+        byLastAndTeam.get(`${lastNameKey(last)}|${team}`) ??
+        (NAME_SUFFIX.test(last) ? undefined : byBaseLastAndTeam.get(`${normalizeName(last)}|${team}`));
       if (teamMatch) {
         return { parsed, matched: teamMatch, confidence: 'exact' as const };
       }

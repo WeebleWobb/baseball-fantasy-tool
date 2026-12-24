@@ -244,6 +244,46 @@ describe('csv-import', () => {
       expect(results[0].matched?.player_key).toBe('mlb.p.4');
     });
 
+    describe('when two players on a team share a last name', () => {
+      const garciaJr = mockPlayers[3];
+      const garcia = createMockPlayerWithRank({
+        player_key: 'mlb.p.5',
+        name: { full: 'Luis Garcia', first: 'Luis', last: 'Garcia' },
+        editorial_team_abbr: 'WSH',
+      });
+      const anaRamirez = createMockPlayerWithRank({
+        player_key: 'mlb.p.6',
+        name: { full: 'Ana Ramírez', first: 'Ana', last: 'Ramírez' },
+        editorial_team_abbr: 'CLE',
+      });
+
+      it.each([
+        ['L. Garcia Jr.', 'mlb.p.4'],
+        ['L. Garcia Jr', 'mlb.p.4'],
+        ['L. Garcia', 'mlb.p.5'],
+      ])('matches %s to the player with the same suffix', (name, expected) => {
+        // Both orders, so the result doesn't depend on which player is listed last
+        for (const pool of [[garciaJr, garcia], [garcia, garciaJr]]) {
+          const results = matchPlayers([{ name, team: 'WSH', rawRow: [name, 'WSH'] }], pool);
+          expect(results[0].matched?.player_key).toBe(expected);
+        }
+      });
+
+      it('does not match a suffixed name to a player without the suffix', () => {
+        const results = matchPlayers([{ name: 'L. Garcia Jr.', team: 'WSH', rawRow: [] }], [garcia]);
+        expect(results[0].matched).toBeNull();
+      });
+
+      it('leaves the row unmatched when the last name is ambiguous', () => {
+        const results = matchPlayers(
+          [{ name: 'J. Ramirez', team: 'CLE', rawRow: ['J. Ramirez', 'CLE'] }],
+          [...mockPlayers, anaRamirez]
+        );
+        expect(results[0].matched).toBeNull();
+        expect(results[0].confidence).toBe('none');
+      });
+    });
+
     it('returns no match for unknown player', () => {
       const parsed = [{ name: 'Unknown Player', rawRow: ['Unknown Player'] }];
       const results = matchPlayers(parsed, mockPlayers);
