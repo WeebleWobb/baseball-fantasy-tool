@@ -284,6 +284,12 @@ describe('csv-import', () => {
         expect(results[0].matched?.player_key).toBe(player.player_key);
       });
 
+      it('leaves a full name unmatched when its suffix fits neither player', () => {
+        const row = { name: 'Luis Garcia III', team: 'WSH', rawRow: ['Luis Garcia III', 'WSH'] };
+        const results = matchPlayers([row], [garciaJr, garcia]);
+        expect(results[0].matched).toBeNull();
+      });
+
       it('leaves the row unmatched when the last name is ambiguous', () => {
         const results = matchPlayers(
           [{ name: 'J. Ramirez', team: 'CLE', rawRow: ['J. Ramirez', 'CLE'] }],
@@ -303,6 +309,32 @@ describe('csv-import', () => {
       const later = createMockPlayerWithRank({ ...trout, player_key: '469.p.1' });
       const results = matchPlayers([{ name: 'M. Trout', team: 'LAA', rawRow: ['M. Trout', 'LAA'] }], [earlier, later]);
       expect(results[0].matched).toBe(later);
+    });
+
+    it('matches the later entry when a saved name has since gained a suffix', () => {
+      const saved = createMockPlayerWithRank({
+        player_key: '458.p.4',
+        name: { full: 'Luis Garcia', first: 'Luis', last: 'Garcia' },
+      });
+      const current = createMockPlayerWithRank({
+        player_key: '469.p.4',
+        name: { full: 'Luis Garcia Jr.', first: 'Luis', last: 'Garcia Jr.' },
+      });
+      const results = matchPlayers([{ name: 'Luis Garcia', rawRow: ['Luis Garcia'] }], [saved, current]);
+      expect(results[0].matched).toBe(current);
+    });
+
+    it('keeps players apart when they share an id but not a name', () => {
+      const saved = createMockPlayerWithRank({
+        player_key: '458.p.7',
+        name: { full: 'Mike Trout', first: 'Mike', last: 'Trout' },
+      });
+      const current = createMockPlayerWithRank({
+        player_key: '469.p.7',
+        name: { full: 'Aaron Judge', first: 'Aaron', last: 'Judge' },
+      });
+      const results = matchPlayers([{ name: 'Mike Trout', rawRow: ['Mike Trout'] }], [saved, current]);
+      expect(results[0].matched).toBe(saved);
     });
 
     it('returns no match for unknown player', () => {

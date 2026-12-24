@@ -13,9 +13,18 @@ function nameKey(name: string): string {
   return stripDiacritics(cleanName(name)).toLowerCase().replaceAll('.', '').replaceAll(/\s+/g, ' ').trim();
 }
 
-/** Player id without the season's game key: "458.p.1" -> "1" */
-function playerId(player: PlayerWithRank): string | undefined {
-  return player.player_key.split('.p.').pop();
+/**
+ * Keep one entry per player, the later one. A player can be listed twice: in both pools, or saved
+ * under last season's key. The key is the id without the season ("458.p.1" -> "1") plus the name,
+ * because Yahoo's docs don't confirm that ids stay the same across seasons.
+ */
+function dedupePlayers(players: PlayerWithRank[]): PlayerWithRank[] {
+  const byPlayer = new Map<string, PlayerWithRank>();
+  for (const player of players) {
+    const id = player.player_key.split('.p.').pop();
+    byPlayer.set(`${id}|${normalizeName(player.name.full)}`, player);
+  }
+  return [...byPlayer.values()];
 }
 
 // File validation constants
@@ -266,21 +275,18 @@ export function matchPlayers(
 ): MatchResult[] {
   // Build lookup maps for efficient matching
   const byFullName = new Map<string, PlayerWithRank>();
-  const byNormalizedFullName = new Map<string, PlayerWithRank>();
-  // Last name + team, keyed with the suffix kept ("garcia jr|wsh") and stripped ("garcia|wsh").
   // null marks a key two different players share, so the row stays unmatched instead of guessing.
+  const byNormalizedFullName = new Map<string, PlayerWithRank | null>();
+  // Last name + team, keyed with the suffix kept ("garcia jr|wsh") and stripped ("garcia|wsh").
   const byLastAndTeam = new Map<string, PlayerWithRank | null>();
   const byBaseLastAndTeam = new Map<string, PlayerWithRank | null>();
   const addUnique = (map: Map<string, PlayerWithRank | null>, key: string, player: PlayerWithRank) => {
-    // One player can be listed twice (both pools, or saved under last season's key). The later entry wins.
-    const existing = map.get(key);
-    const isNewOrSame = existing === undefined || (existing !== null && playerId(existing) === playerId(player));
-    map.set(key, isNewOrSame ? player : null);
+    map.set(key, map.has(key) ? null : player);
   };
 
-  for (const player of availablePlayers) {
+  for (const player of dedupePlayers(availablePlayers)) {
     byFullName.set(nameKey(player.name.full), player);
-    byNormalizedFullName.set(normalizeName(player.name.full), player);
+    addUnique(byNormalizedFullName, normalizeName(player.name.full), player);
 
     const team = player.editorial_team_abbr.toLowerCase();
     addUnique(byLastAndTeam, `${nameKey(player.name.last)}|${team}`, player);
