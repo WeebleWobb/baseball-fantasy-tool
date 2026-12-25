@@ -111,9 +111,46 @@ describe('csv-import', () => {
           expect(result.rows[0].name).toBe('Mike Trout');
         }
       });
+
+      const trout = { name: 'Mike Trout', team: 'LAA' };
+      const judge = { name: 'Aaron Judge', team: 'NYY' };
+
+      it.each([
+        { file: 'one quoted column', content: '"Mike Trout, LAA"\n"Aaron Judge, NYY"', expected: [trout, judge] },
+        { file: 'names only', content: 'Mike Trout\nAaron Judge', expected: [{ name: 'Mike Trout' }, { name: 'Aaron Judge' }] },
+        { file: 'unquoted teams', content: 'Mike Trout, LAA\nAaron Judge, NYY', expected: [trout, judge] },
+        { file: 'quoted and unquoted rows', content: '"Mike Trout, LAA"\nAaron Judge, NYY', expected: [trout, judge] },
+        { file: 'a player with no team', content: '"Mike Trout, "\n"Aaron Judge, NYY"', expected: [{ name: 'Mike Trout' }, judge] },
+      ])('parses a file with $file', ({ content, expected }) => {
+        expect(parseCSV(content, 'single')).toMatchObject({
+          success: true,
+          rows: expected.map(({ name, ...rest }) => ({ name, team: undefined, ...rest })),
+        });
+      });
+
+      it.each(['"Name, Team"', 'Name, Team', '"Player, Pos"'])('skips the header row %s', (header) => {
+        expect(parseCSV(`${header}\n"Mike Trout, LAA"`, 'single')).toMatchObject({
+          success: true,
+          rows: [trout],
+        });
+      });
+
+      it.each(['Mike Trout, LAA, OF', 'Mike Trout, OF, LAA', 'Mike Trout, Los Angeles'])(
+        'takes the name from the first cell of "%s"',
+        (content) => {
+          expect(parseCSV(content, 'single')).toMatchObject({ success: true, rows: [{ name: 'Mike Trout' }] });
+        }
+      );
     });
 
     describe('multi-column format', () => {
+      it.each(['multi-first-last', 'multi-last-first'] as const)('parses a names-only file (%s)', (layout) => {
+        expect(parseCSV('Mike Trout\nAaron Judge', layout)).toMatchObject({
+          success: true,
+          rows: [{ name: 'Mike Trout' }, { name: 'Aaron Judge' }],
+        });
+      });
+
       it('parses two columns with team', () => {
         const content = 'Mike Trout,LAA\nAaron Judge,NYY';
         const result = parseCSV(content, 'multi-first-last');
@@ -166,8 +203,12 @@ describe('csv-import', () => {
 
     describe('error handling', () => {
       it('returns error for empty content', () => {
-        const result = parseCSV('', 'single');
-        expect(result.success).toBe(false);
+        expect(parseCSV('', 'single')).toEqual({ success: false, error: 'No player data found in file' });
+      });
+
+      it('returns error for a quote that is never closed', () => {
+        const result = parseCSV('"Mike Trout, LAA\nAaron Judge, NYY', 'single');
+        expect(result).toEqual({ success: false, error: 'Quoted field unterminated' });
       });
 
       it('returns error when only header row exists', () => {

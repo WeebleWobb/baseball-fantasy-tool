@@ -139,9 +139,7 @@ function detectTeamColumn(rows: string[][], nameCol: number): number | null {
 
   for (const col of possibleTeamCols) {
     const values = rows.slice(0, Math.min(5, rows.length)).map((r) => r[col]?.trim() || '');
-    // Team abbrs are typically 2-3 characters
-    const looksLikeTeam = values.every((v) => v.length >= 2 && v.length <= 4);
-    if (looksLikeTeam) return col;
+    if (values.every(looksLikeTeam)) return col;
   }
 
   return null;
@@ -153,6 +151,11 @@ function detectTeamColumn(rows: string[][], nameCol: number): number | null {
 function isHeaderRow(row: string[]): boolean {
   const headerPatterns = /^(name|player|first|last|team|pos|position|rank|#)$/i;
   return row.some((cell) => headerPatterns.test(cell.trim()));
+}
+
+/** Team abbreviations are typically 2-4 characters */
+function looksLikeTeam(value: string): boolean {
+  return value.length >= 2 && value.length <= 4;
 }
 
 /**
@@ -167,9 +170,13 @@ function parseSingleColumnFormat(value: string): { name: string; team?: string }
     const namePart = trimmed.substring(0, lastCommaIndex).trim();
     const teamPart = trimmed.substring(lastCommaIndex + 1).trim();
 
-    // Team abbreviations are typically 2-4 chars
-    if (teamPart.length >= 2 && teamPart.length <= 4) {
+    if (looksLikeTeam(teamPart)) {
       return { name: namePart, team: teamPart };
+    }
+
+    // Our export writes "First Last, " for a player with no team
+    if (teamPart === '') {
+      return { name: namePart };
     }
   }
 
@@ -213,7 +220,11 @@ function parseRow(
   if (!hasContent) return null;
 
   if (layout === 'single') {
-    return parseSingleColumnFormat(row[0]);
+    const { name, team } = parseSingleColumnFormat(row[0]);
+    // Without quotes, "First Last, Team" splits into two cells. Only the team comes from the second,
+    // so extra columns never end up in the name.
+    const secondCell = row[1]?.trim() ?? '';
+    return { name, team: team ?? (looksLikeTeam(secondCell) ? secondCell : undefined) };
   }
 
   return parseMultiColumnRow(row, nameCol, teamCol, layout);
@@ -229,8 +240,10 @@ export function parseCSV(content: string, layout: ImportLayout): ParseResult {
     dynamicTyping: false,
   });
 
-  if (result.errors.length > 0) {
-    const errorMsg = result.errors[0].message || 'Unable to parse file';
+  // A one-column file has no delimiter to detect. Papa Parse reports that but still parses the file.
+  const parseError = result.errors.find((error) => error.code !== 'UndetectableDelimiter');
+  if (parseError) {
+    const errorMsg = parseError.message || 'Unable to parse file';
     return { success: false, error: errorMsg };
   }
 
@@ -239,8 +252,9 @@ export function parseCSV(content: string, layout: ImportLayout): ParseResult {
     return { success: false, error: 'No player data found in file' };
   }
 
-  // Skip header row if detected
-  const startIndex = isHeaderRow(rows[0]) ? 1 : 0;
+  // Skip header row if detected. A single-column header can hold both labels: "Name, Team"
+  const firstRow = layout === 'single' ? rows[0].flatMap((cell) => cell.split(',')) : rows[0];
+  const startIndex = isHeaderRow(firstRow) ? 1 : 0;
   const dataRows = rows.slice(startIndex);
   if (dataRows.length === 0) {
     return { success: false, error: 'No player data found in file' };
