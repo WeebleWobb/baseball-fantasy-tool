@@ -244,6 +244,17 @@ describe('csv-import', () => {
       expect(results[0].matched?.player_key).toBe('mlb.p.4');
     });
 
+    it.each([
+      { name: 'M. Trout', team: 'LAA', matched: 'Mike Trout' },
+      { name: 'Michael Trout', team: 'LAA', matched: 'Mike Trout' },
+      { name: 'Jose A. Ramirez', team: 'CLE', matched: 'José Ramírez' },
+      { name: 'Josh Trout', team: 'LAA', matched: undefined },
+      { name: 'Andy Garcia Jr.', team: 'WSH', matched: undefined },
+    ])('matches "$name" by last name and team to $matched', ({ name, team, matched }) => {
+      const [result] = matchPlayers([{ name, team, rawRow: [] }], mockPlayers);
+      expect(result.matched?.name.full).toBe(matched);
+    });
+
     describe('when two players on a team share a last name', () => {
       const garciaJr = mockPlayers[3];
       const garcia = createMockPlayerWithRank({

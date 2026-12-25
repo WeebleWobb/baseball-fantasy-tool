@@ -312,7 +312,11 @@ export function matchPlayers(
       const teamMatch =
         byLastAndTeam.get(`${nameKey(last)}|${team}`) ??
         (NAME_SUFFIX.test(last) ? undefined : byBaseLastAndTeam.get(`${normalizeName(last)}|${team}`));
-      if (teamMatch) {
+      // A teammate can share the last name, so "Josh Smith" must not match "Will Smith". Comparing first
+      // letters still allows "M. Trout" and "Michael Trout"; a last name alone has nothing to compare.
+      const sameInitial =
+        !lastName || !firstName || nameKey(firstName)[0] === nameKey(teamMatch?.name.first ?? '')[0];
+      if (teamMatch && sameInitial) {
         return { parsed, matched: teamMatch, confidence: 'exact' as const };
       }
     }
