@@ -135,12 +135,15 @@ describe('csv-import', () => {
         });
       });
 
-      it.each(['Mike Trout, LAA, OF', 'Mike Trout, OF, LAA', 'Mike Trout, Los Angeles'])(
-        'takes the name from the first cell of "%s"',
-        (content) => {
-          expect(parseCSV(content, 'single')).toMatchObject({ success: true, rows: [{ name: 'Mike Trout' }] });
-        }
-      );
+      it.each([
+        { content: 'Mike Trout, LAA, OF', team: 'LAA' },
+        { content: 'Mike Trout, OF, LAA', team: 'LAA' },
+        { content: 'Mike Trout, Util, LAA', team: 'LAA' },
+        { content: 'Mike Trout, OF', team: undefined },
+        { content: 'Mike Trout, Los Angeles', team: undefined },
+      ])('takes the name from the first cell of "$content" and never a position as the team', ({ content, team }) => {
+        expect(parseCSV(content, 'single')).toMatchObject({ success: true, rows: [{ name: 'Mike Trout', team }] });
+      });
     });
 
     describe('multi-column format', () => {

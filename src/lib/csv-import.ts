@@ -153,6 +153,9 @@ function isHeaderRow(row: string[]): boolean {
   return row.some((cell) => headerPatterns.test(cell.trim()));
 }
 
+/** Positions short enough to pass for a team abbreviation */
+const POSITION = /^(1B|2B|3B|SS|LF|CF|RF|OF|IF|CI|MI|DH|UT|Util|SP|RP)$/i;
+
 /** Team abbreviations are typically 2-4 characters */
 function looksLikeTeam(value: string): boolean {
   return value.length >= 2 && value.length <= 4;
@@ -221,10 +224,10 @@ function parseRow(
 
   if (layout === 'single') {
     const { name, team } = parseSingleColumnFormat(row[0]);
-    // Without quotes, "First Last, Team" splits into two cells. Only the team comes from the second,
+    // Without quotes, "First Last, Team" splits into cells. Only the team comes from the later ones,
     // so extra columns never end up in the name.
-    const secondCell = row[1]?.trim() ?? '';
-    return { name, team: team ?? (looksLikeTeam(secondCell) ? secondCell : undefined) };
+    const otherCells = row.slice(1).map((cell) => cell.trim());
+    return { name, team: team ?? otherCells.find((cell) => looksLikeTeam(cell) && !POSITION.test(cell)) };
   }
 
   return parseMultiColumnRow(row, nameCol, teamCol, layout);
