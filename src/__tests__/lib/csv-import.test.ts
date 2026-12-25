@@ -299,6 +299,15 @@ describe('csv-import', () => {
       expect(result.matched?.name.full).toBe(matched);
     });
 
+    it('matches by last name and team when the player has no first name', () => {
+      const garcia = createMockPlayerWithRank({
+        name: { full: 'Garcia Jr.', first: '', last: 'Garcia Jr.' },
+        editorial_team_abbr: 'WSH',
+      });
+      const [result] = matchPlayers([{ name: 'Luis Garcia Jr.', team: 'WSH', rawRow: [] }], [garcia]);
+      expect(result.matched).toBe(garcia);
+    });
+
     describe('when two players on a team share a last name', () => {
       const garciaJr = mockPlayers[3];
       const garcia = createMockPlayerWithRank({
