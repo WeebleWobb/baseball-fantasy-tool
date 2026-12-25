@@ -452,6 +452,38 @@ describe('ImportSheet', () => {
     expect(await screen.findByText(/Only players on your draft list and the top 500 batters and 400 pitchers/)).toBeInTheDocument();
   });
 
+  describe('format hint', () => {
+    const hint = /choose the Single Column format/;
+    const upload = async (content: string) => {
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await userEvent.upload(fileInput, createMockFile(content));
+      await screen.findByText(/\d+ players matched/);
+    };
+
+    it('suggests Single Column when a one-column file matches nobody, until the format is changed', async () => {
+      render(<ImportSheet {...defaultProps} />);
+
+      await upload('"Mike Trout, LAA"\n"Aaron Judge, NYY"');
+      expect(screen.getByRole('status')).toHaveTextContent(hint);
+
+      await userEvent.click(screen.getByRole('radio', { name: /Single Column/i }));
+      expect(screen.getByText(/2 of 2 players matched/)).toBeInTheDocument();
+      expect(screen.queryByText(hint)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      { file: 'two columns', content: 'Unknown Player,XXX' },
+      { file: 'names only', content: 'Unknown Player\nOther Player' },
+      { file: 'one column with a match', content: '"Mike, Trout"\n"Unknown, Player"' },
+    ])('does not suggest it for $file', async ({ content }) => {
+      render(<ImportSheet {...defaultProps} />);
+
+      await upload(content);
+
+      expect(screen.queryByText(hint)).not.toBeInTheDocument();
+    });
+  });
+
   describe('cancel and close', () => {
     it('calls onOpenChange when cancel is clicked', async () => {
       const onOpenChange = jest.fn();
