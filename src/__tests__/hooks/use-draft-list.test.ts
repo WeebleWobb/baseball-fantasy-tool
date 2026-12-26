@@ -460,10 +460,14 @@ describe('useDraftList', () => {
     it.each([
       ['beside the current one', '431.p.8967', '422.p.8967'],
       ['twice', '422.p.8967', '412.p.8967'],
-    ])('should keep keys unique when a player was saved under an old key %s', (_case, firstKey, secondKey) => {
+    ])('should update both entries but keep keys unique when a player was saved under an old key %s', (_case, firstKey, secondKey) => {
       const saved = [{ ...savedTrout, player_key: firstKey }, { ...savedTrout, player_key: secondKey }];
 
-      expect(refresh(saved, [mockPlayer1]).map((player) => player.player_key)).toEqual(['431.p.8967', secondKey]);
+      const current = { name: 'Mike Trout', team: 'LAA', position: 'OF', originalRank: 7 };
+      expect(refresh(saved, [mockPlayer1])).toEqual([
+        { player_key: '431.p.8967', ...current },
+        { player_key: secondKey, ...current },
+      ]);
     });
   });
 });

@@ -20,26 +20,24 @@ function refreshSavedPlayers(saved: StoredDraftPlayer[], yahooPlayers: YahooPlay
     const current = findYahooPlayer(player);
     if (!current) return player;
 
-    // An older list can hold one player under two seasons' keys. Keys must stay unique, so leave the older entry.
-    const keyChanged = current.player_key !== player.player_key;
-    if (keyChanged && usedKeys.has(current.player_key)) return player;
-
+    // An older list can hold one player under two seasons' keys. Keys must stay unique, so the older entry keeps its own.
+    const player_key = usedKeys.has(current.player_key) ? player.player_key : current.player_key;
     const updated: StoredDraftPlayer = {
       ...player,
-      player_key: current.player_key,
+      player_key,
       name: current.name.full || player.name,
       team: current.editorial_team_abbr || player.team,
       position: current.display_position || player.position,
     };
     if (
-      !keyChanged &&
+      updated.player_key === player.player_key &&
       updated.name === player.name &&
       updated.team === player.team &&
       updated.position === player.position
     ) {
       return player;
     }
-    usedKeys.add(current.player_key);
+    usedKeys.add(player_key);
     changed = true;
     return updated;
   });
