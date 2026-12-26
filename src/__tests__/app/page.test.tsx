@@ -1,8 +1,11 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Home from '@/app/page'
+import { getStoredSeason, getStoredTimePeriod } from '@/lib/season-state'
 import { YahooApiError } from '@/lib/yahoo-fantasy'
 import {
+  createMockCurrentSeasonResult,
+  mockUseCurrentSeason,
   mockUseUserInfo,
   mockSignIn,
   mockSignOut,
@@ -25,6 +28,7 @@ jest.mock('next-auth/react', () => ({
 
 jest.mock('@/hooks/use-yahoo-fantasy', () => ({
   useUserInfo: jest.fn(),
+  useCurrentSeason: jest.fn(),
   usePlayerPool: jest.fn(),
 }))
 
@@ -115,6 +119,53 @@ describe('Home Page', () => {
     expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
     expect(screen.getByText('Welcome, User')).toBeInTheDocument()
     expect(screen.getByText('Mike Trout')).toBeInTheDocument()
+  })
+
+  describe('season title', () => {
+    const heading = () => screen.getByRole('heading', { level: 1, name: /Season/ })
+
+    beforeEach(() => {
+      setupAuthenticatedMocks()
+    })
+
+    afterEach(() => {
+      jest.useRealTimers()
+      jest.mocked(getStoredSeason).mockReturnValue('current')
+      jest.mocked(getStoredTimePeriod).mockReturnValue('full')
+    })
+
+    it('should name the season Yahoo has, not the calendar year', () => {
+      jest.useFakeTimers({ now: new Date(2027, 0, 2) })
+
+      renderWithProviders()
+
+      expect(heading()).toHaveTextContent(/^2026 Season$/)
+    })
+
+    it.each([
+      ['last', 'full', '2025 Season'],
+      ['current', 'lastmonth', '2026 Season (Last 30 Days)'],
+      ['current', 'lastweek', '2026 Season (Last 7 Days)'],
+    ] as const)('should show the %s season for the %s period as "%s"', (season, period, title) => {
+      jest.mocked(getStoredSeason).mockReturnValue(season)
+      jest.mocked(getStoredTimePeriod).mockReturnValue(period)
+
+      renderWithProviders()
+
+      expect(heading().textContent).toBe(title)
+    })
+
+    it.each([
+      ['current', 'Current Season'],
+      ['last', 'Last Season'],
+    ] as const)('should not guess a year for the %s season before Yahoo answers', (season, title) => {
+      jest.mocked(getStoredSeason).mockReturnValue(season)
+      mockUseCurrentSeason.mockReturnValue(createMockCurrentSeasonResult({ data: undefined, isLoading: true } as Parameters<typeof createMockCurrentSeasonResult>[0]))
+
+      renderWithProviders()
+
+      expect(heading().textContent).toBe(title)
+    })
   })
 
   it('should handle empty players data', () => {

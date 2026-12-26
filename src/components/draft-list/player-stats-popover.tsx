@@ -24,6 +24,8 @@ function isPitcher(player: PlayerWithRank): boolean {
 
 interface PlayerStatsPopoverProps {
   player: PlayerWithRank;
+  /** Year the stats are from */
+  season: number;
 }
 
 function getStatValue(player: PlayerWithRank, statId: number): string {
@@ -36,7 +38,7 @@ function formatDecimal(value: string, decimals: number): string {
   return Number.isNaN(num) ? '0' : num.toFixed(decimals);
 }
 
-export function PlayerStatsPopover({ player }: PlayerStatsPopoverProps) {
+export function PlayerStatsPopover({ player, season }: PlayerStatsPopoverProps) {
   const playerIsPitcher = isPitcher(player);
 
   const battingStats = [
@@ -104,7 +106,7 @@ export function PlayerStatsPopover({ player }: PlayerStatsPopoverProps) {
 
         {/* Season Stats */}
         <div>
-          <h5 className="text-xs font-medium text-muted-foreground mb-2">Season Stats</h5>
+          <h5 className="text-xs font-medium text-muted-foreground mb-2">{season} Season Stats</h5>
           <div className="grid grid-cols-3 gap-2">
             {stats.map((stat) => (
               <div key={stat.label} className="text-center p-2 bg-muted rounded">

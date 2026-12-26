@@ -6,6 +6,7 @@ import { DraftListPanel } from './draft-list-panel';
 import { ImportSheet, type PoolStatus } from './import-sheet';
 import { useDraftList } from '@/hooks/use-draft-list';
 import { usePlayerPool } from '@/hooks/use-yahoo-fantasy';
+import { getDraftListSeason } from '@/lib/season-state';
 import { fromStoredPlayer } from '@/types/draft-list';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 
@@ -39,17 +40,18 @@ export function DraftListBuilder({
     importPlayers,
   } = useDraftList();
 
-  // Last season's pools for import matching
+  // Pools for import matching, from the season Available Players shows
+  const season = getDraftListSeason();
   const batterPool = usePlayerPool({
     playerType: 'ALL_BATTERS',
     statType: 'season',
-    seasonYear: 'last',
+    season,
   });
 
   const pitcherPool = usePlayerPool({
     playerType: 'ALL_PITCHERS',
     statType: 'season',
-    seasonYear: 'last',
+    season,
   });
 
   const batters = batterPool.data;

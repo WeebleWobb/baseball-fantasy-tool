@@ -6,14 +6,16 @@ import {
   FIXED_NAMES,
   FIXTURE_BATTER_COUNT,
   FIXTURE_PITCHER_COUNT,
-  getFixtureResponse,
+  getFixtureResponse as getResponse,
 } from '@/lib/dev-fixtures/yahoo-fixtures'
-import { gamesResponseSchema, playersResponseSchema, usersResponseSchema } from '@/lib/schemas'
+import { currentGameResponseSchema, gamesResponseSchema, playersResponseSchema, usersResponseSchema } from '@/lib/schemas'
 import { BATTING_STAT_IDS, PITCHING_STAT_IDS } from '@/lib/constants'
 import { playerMatchesFilter } from '@/lib/utils'
 import type { PlayerFilterType } from '@/types/hooks'
 
 type Position = 'B' | 'P'
+
+const getFixtureResponse = (path: string, newestSeason = 2026) => getResponse(path, newestSeason)
 
 const playersPath = (start: number, count: number, position: Position, suffix = '', gameKey = '469') =>
   `/game/${gameKey}/players;start=${start};count=${count};sort=AR;status=A;position=${position}/stats${suffix}`
@@ -76,10 +78,19 @@ describe('getFixtureResponse', () => {
       expect(typeof first === 'object' && first.game[0].game_key).toBe(gameKey)
     })
 
-    it('should return an empty games list for other seasons', () => {
-      const response = gamesResponseSchema.parse(getFixtureResponse('/games;game_codes=mlb;seasons=2019'))
+    it('should return an empty games list for a season Yahoo has not added', () => {
+      const response = gamesResponseSchema.parse(getFixtureResponse('/games;game_codes=mlb;seasons=2027'))
 
       expect(response.fantasy_content.games).toEqual({ count: 0 })
+    })
+
+    it.each([2025, 2026, 2030])('should serve players for the current game when the newest season is %i', (newestSeason) => {
+      const response = currentGameResponseSchema.parse(getFixtureResponse('/game/mlb', newestSeason))
+      const { season, game_key: gameKey } = response.fantasy_content.game[0]
+
+      expect(season).toBe(String(newestSeason))
+      expect(getFixtureResponse(playersPath(0, 25, 'B', '', gameKey), newestSeason)).not.toBeNull()
+      expect(getFixtureResponse(playersPath(0, 25, 'B', '', gameKey), newestSeason - 1)).toBeNull()
     })
   })
 

@@ -23,6 +23,14 @@ export function deriveStatType(season: SeasonType, period: TimePeriodType): Stat
 }
 
 /**
+ * The season the draft list uses: the previous calendar year, which always exists.
+ * It moves on January 1 without waiting for Yahoo to add the new season.
+ */
+export function getDraftListSeason(): number {
+  return new Date().getFullYear() - 1
+}
+
+/**
  * Validate and retrieve stored season from localStorage
  */
 export function getStoredSeason(): SeasonType {

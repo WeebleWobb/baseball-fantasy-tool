@@ -12,7 +12,8 @@ import { BATTING_STAT_IDS, PITCHING_STAT_IDS } from '@/lib/constants';
 export const FIXTURE_BATTER_COUNT = 600;
 export const FIXTURE_PITCHER_COUNT = 450;
 
-const GAME_KEYS_BY_SEASON: Record<string, string> = { '2026': '469', '2025': '458' };
+// Made-up keys for any year, built around Yahoo's real 2026 (469) and 2025 (458) keys
+const KEY_ANCHOR = { season: 2026, gameKey: 469, step: 11 } as const;
 
 // Batter rank 1, pitcher rank 1, and the last batter (outside plan 03's 500 cap)
 export const FIXED_NAMES = {
@@ -47,8 +48,8 @@ const PITCHER_POSITIONS = ['SP', 'SP', 'SP', 'RP', 'RP', 'SP,RP'];
 
 // Shorter windows show proportionally smaller counting stats
 const STAT_TYPE_SCALE: Record<string, number> = { season: 1, lastmonth: 0.18, lastweek: 0.045 };
-// Last season's numbers differ a little so switching seasons is visible
-const GAME_SCALE: Record<string, number> = { '469': 1, '458': 0.92 };
+// Earlier seasons' numbers differ a little so switching seasons is visible
+const EARLIER_SEASON_SCALE = 0.92;
 
 type StatType = 'season' | 'lastmonth' | 'lastweek';
 
@@ -202,11 +203,10 @@ function statsFor(player: FixturePlayer, scale: number): Array<{ stat: { stat_id
   return Object.entries(values).map(([id, value]) => ({ stat: { stat_id: id, value } }));
 }
 
-function playerEntry(player: FixturePlayer, gameKey: string, season: string, statType: StatType) {
+function playerEntry(player: FixturePlayer, gameKey: string, season: string, statType: StatType, isNewest: boolean) {
   const positions = player.position.split(',');
   const eligible = player.type === 'B' && !positions.includes('Util') ? [...positions, 'Util'] : positions;
-  // gameKey always comes from GAME_KEYS_BY_SEASON, so it has a scale
-  const scale = STAT_TYPE_SCALE[statType] * GAME_SCALE[gameKey];
+  const scale = STAT_TYPE_SCALE[statType] * (isNewest ? 1 : EARLIER_SEASON_SCALE);
 
   return {
     player: [
@@ -253,8 +253,17 @@ function gameInfo(gameKey: string, season: string) {
   };
 }
 
-function seasonForGameKey(gameKey: string): string | undefined {
-  return Object.keys(GAME_KEYS_BY_SEASON).find((season) => GAME_KEYS_BY_SEASON[season] === gameKey);
+function gameKeyForSeason(season: number): string {
+  return String(KEY_ANCHOR.gameKey + (season - KEY_ANCHOR.season) * KEY_ANCHOR.step);
+}
+
+function seasonForGameKey(gameKey: string): number | undefined {
+  const season = KEY_ANCHOR.season + (Number(gameKey) - KEY_ANCHOR.gameKey) / KEY_ANCHOR.step;
+  return Number.isInteger(season) ? season : undefined;
+}
+
+function currentGameResponse(newestSeason: number) {
+  return { fantasy_content: { game: [gameInfo(gameKeyForSeason(newestSeason), String(newestSeason))] } };
 }
 
 function profileResponse() {
@@ -273,22 +282,23 @@ function profileResponse() {
   };
 }
 
-function gamesResponse(season: string) {
-  const gameKey = GAME_KEYS_BY_SEASON[season];
-  const games = gameKey ? { '0': { game: [gameInfo(gameKey, season)] }, count: 1 } : { count: 0 };
+function gamesResponse(season: string, newestSeason: number) {
+  const exists = Number(season) <= newestSeason;
+  const games = exists ? { '0': { game: [gameInfo(gameKeyForSeason(Number(season)), season)] }, count: 1 } : { count: 0 };
   return { fantasy_content: { games } };
 }
 
-function playersResponse(gameKey: string, start: number, count: number, position: 'B' | 'P', statType: StatType) {
-  const season = seasonForGameKey(gameKey);
-  if (!season) return null;
+function playersResponse(gameKey: string, start: number, count: number, position: 'B' | 'P', statType: StatType, newestSeason: number) {
+  const seasonYear = seasonForGameKey(gameKey);
+  if (seasonYear === undefined || seasonYear > newestSeason) return null;
+  const season = String(seasonYear);
 
   const { batters, pitchers } = getPool();
   const page = (position === 'P' ? pitchers : batters).slice(start, start + count);
 
   const players: Record<string, unknown> = { count: page.length };
   page.forEach((player, index) => {
-    players[String(index)] = playerEntry(player, gameKey, season, statType);
+    players[String(index)] = playerEntry(player, gameKey, season, statType, seasonYear === newestSeason);
   });
 
   return { fantasy_content: { game: [gameInfo(gameKey, season), { players }] } };
@@ -300,22 +310,27 @@ const PLAYERS_PATH =
 
 /**
  * A generated response for a canonical path from toAllowedYahooPath, or null
- * when there is no fixture for it (an unknown game key, say).
+ * when there is no fixture for it (an unknown game key, say). `newestSeason` is
+ * the newest one Yahoo has; later seasons don't exist.
  */
-export function getFixtureResponse(path: string): unknown {
+export function getFixtureResponse(path: string, newestSeason: number): unknown {
   if (path === '/users;use_login=1/profile') {
     return profileResponse();
   }
 
+  if (path === '/game/mlb') {
+    return currentGameResponse(newestSeason);
+  }
+
   const games = GAMES_PATH.exec(path);
   if (games) {
-    return gamesResponse(games[1]);
+    return gamesResponse(games[1], newestSeason);
   }
 
   const players = PLAYERS_PATH.exec(path);
   if (players) {
     const [, gameKey, start, count, position, statType] = players;
-    return playersResponse(gameKey, Number(start), Number(count), position as 'B' | 'P', (statType ?? 'season') as StatType);
+    return playersResponse(gameKey, Number(start), Number(count), position as 'B' | 'P', (statType ?? 'season') as StatType, newestSeason);
   }
 
   return null;

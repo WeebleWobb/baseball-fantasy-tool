@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { YahooFantasyAPI, isTransientError } from '@/lib/yahoo-fantasy';
 import { PLAYER_POOL_LIMITS } from '@/lib/constants';
@@ -44,25 +44,43 @@ export function useUserInfo() {
   });
 }
 
+/** The newest MLB season Yahoo has, which the calendar year can run ahead of */
+export function useCurrentSeason({ enabled = true }: { enabled?: boolean } = {}) {
+  const canQuery = useCanQuery();
+
+  return useQuery<number>({
+    queryKey: ['current-season'],
+    queryFn: () => api.getCurrentMLBSeason(),
+    enabled: canQuery && enabled,
+    gcTime: CACHE_DURATIONS.DAY,
+    staleTime: CACHE_DURATIONS.HOUR * 4,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: shouldRetry,
+    retryDelay,
+  });
+}
+
 export type PlayerPoolType = keyof typeof PLAYER_POOL_LIMITS;
 
 export interface UsePlayerPoolOptions {
   playerType: PlayerPoolType;
   statType: StatType;
-  seasonYear: 'current' | 'last';
+  /** Year of the season; nothing is fetched while it's undefined */
+  season: number | undefined;
   enabled?: boolean;
 }
 
 /** The top players by Yahoo actual rank for one player type, capped by PLAYER_POOL_LIMITS */
-export function usePlayerPool({ playerType, statType, seasonYear, enabled = true }: UsePlayerPoolOptions) {
+export function usePlayerPool({ playerType, statType, season, enabled = true }: UsePlayerPoolOptions) {
   const canQuery = useCanQuery();
 
   return useQuery<YahooPlayerStats[]>({
-    queryKey: ['player-pool', playerType, statType, seasonYear],
-    queryFn: () => api.getMLBPlayerPool({
+    queryKey: ['player-pool', playerType, statType, season],
+    queryFn: season === undefined ? skipToken : () => api.getMLBPlayerPool({
       playerType,
       statType,
-      seasonYear,
+      season,
       limit: PLAYER_POOL_LIMITS[playerType],
     }),
     enabled: canQuery && enabled,

@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReactNode } from 'react'
-import { useUserInfo, usePlayerPool, shouldRetry } from '@/hooks/use-yahoo-fantasy'
+import { useCurrentSeason, useUserInfo, usePlayerPool, shouldRetry } from '@/hooks/use-yahoo-fantasy'
 import { YahooFantasyAPI, YahooApiError } from '@/lib/yahoo-fantasy'
 import { PLAYER_POOL_LIMITS } from '@/lib/constants'
 import { mockUserInfo, mockPlayersSimple } from '@/__tests__/utils/test-fixtures'
@@ -22,11 +22,11 @@ jest.mock('next-auth/react', () => ({
 // and keep the real YahooApiError so the retry predicate can check it
 jest.mock('@/lib/yahoo-fantasy', () => {
   const actual = jest.requireActual('@/lib/yahoo-fantasy')
-  const api = { getUserInfo: jest.fn(), getMLBPlayerPool: jest.fn() }
+  const api = { getUserInfo: jest.fn(), getCurrentMLBSeason: jest.fn(), getMLBPlayerPool: jest.fn() }
   return { ...actual, YahooFantasyAPI: jest.fn(() => api) }
 })
 
-const mockApi = new YahooFantasyAPI() as unknown as jest.Mocked<Pick<YahooFantasyAPI, 'getUserInfo' | 'getMLBPlayerPool'>>
+const mockApi = new YahooFantasyAPI() as unknown as jest.Mocked<Pick<YahooFantasyAPI, 'getUserInfo' | 'getCurrentMLBSeason' | 'getMLBPlayerPool'>>
 
 const sessionWithRefreshError = () => ({
   ...createMockSessionAuthenticated(),
@@ -41,7 +41,7 @@ describe('use-yahoo-fantasy hooks', () => {
   )
 
   const renderPool = (options: Partial<Parameters<typeof usePlayerPool>[0]> = {}) =>
-    renderHook(() => usePlayerPool({ playerType: 'ALL_BATTERS', statType: 'season', seasonYear: 'current', ...options }), { wrapper })
+    renderHook(() => usePlayerPool({ playerType: 'ALL_BATTERS', statType: 'season', season: 2026, ...options }), { wrapper })
 
   beforeEach(() => {
     queryClient = new QueryClient()
@@ -58,15 +58,18 @@ describe('use-yahoo-fantasy hooks', () => {
     ['unauthenticated', createMockSessionUnauthenticated],
     ['refresh error', sessionWithRefreshError],
   ])('when the session is %s', (_, session) => {
-    it('should not fetch user info or players', () => {
+    it('should not fetch user info, the season, or players', () => {
       mockUseSession.mockReturnValue(session())
 
       const userInfo = renderHook(() => useUserInfo(), { wrapper })
+      const season = renderHook(() => useCurrentSeason(), { wrapper })
       const pool = renderPool()
 
       expect(userInfo.result.current.fetchStatus).toBe('idle')
+      expect(season.result.current.fetchStatus).toBe('idle')
       expect(pool.result.current.fetchStatus).toBe('idle')
       expect(mockApi.getUserInfo).not.toHaveBeenCalled()
+      expect(mockApi.getCurrentMLBSeason).not.toHaveBeenCalled()
       expect(mockApi.getMLBPlayerPool).not.toHaveBeenCalled()
     })
   })
@@ -82,20 +85,44 @@ describe('use-yahoo-fantasy hooks', () => {
     })
   })
 
+  describe('useCurrentSeason', () => {
+    it('should fetch the season Yahoo has', async () => {
+      mockApi.getCurrentMLBSeason.mockResolvedValue(2026)
+
+      const { result } = renderHook(() => useCurrentSeason(), { wrapper })
+
+      await waitFor(() => expect(result.current.data).toBe(2026))
+    })
+
+    it('should not fetch when disabled', () => {
+      const { result } = renderHook(() => useCurrentSeason({ enabled: false }), { wrapper })
+
+      expect(result.current.fetchStatus).toBe('idle')
+      expect(mockApi.getCurrentMLBSeason).not.toHaveBeenCalled()
+    })
+  })
+
   describe('usePlayerPool', () => {
+    it('should wait until the season is known', () => {
+      const { result } = renderPool({ season: undefined })
+
+      expect(result.current.fetchStatus).toBe('idle')
+      expect(mockApi.getMLBPlayerPool).not.toHaveBeenCalled()
+    })
+
     it('should fetch the capped pool under the player-pool key', async () => {
       mockApi.getMLBPlayerPool.mockResolvedValue(mockPlayersSimple)
 
-      const { result } = renderPool({ playerType: 'ALL_PITCHERS', statType: 'lastweek', seasonYear: 'last' })
+      const { result } = renderPool({ playerType: 'ALL_PITCHERS', statType: 'lastweek', season: 2025 })
 
       await waitFor(() => expect(result.current.data).toEqual(mockPlayersSimple))
       expect(mockApi.getMLBPlayerPool).toHaveBeenCalledWith({
         playerType: 'ALL_PITCHERS',
         statType: 'lastweek',
-        seasonYear: 'last',
+        season: 2025,
         limit: PLAYER_POOL_LIMITS.ALL_PITCHERS,
       })
-      expect(queryClient.getQueryData(['player-pool', 'ALL_PITCHERS', 'lastweek', 'last'])).toEqual(mockPlayersSimple)
+      expect(queryClient.getQueryData(['player-pool', 'ALL_PITCHERS', 'lastweek', 2025])).toEqual(mockPlayersSimple)
     })
 
     it('should not fetch when disabled', () => {

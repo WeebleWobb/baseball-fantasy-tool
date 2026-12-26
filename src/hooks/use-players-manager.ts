@@ -1,5 +1,5 @@
 import React from "react";
-import { usePlayerPool, type PlayerPoolType } from "@/hooks/use-yahoo-fantasy";
+import { useCurrentSeason, usePlayerPool, type PlayerPoolType } from "@/hooks/use-yahoo-fantasy";
 import { getColumns } from "@/components/players-table/columns";
 import { getStoredFilter, saveFilter } from "@/lib/filter-state";
 import {
@@ -73,12 +73,12 @@ function processPlayersData(
 }
 
 interface UsePlayersManagerOptions {
-  /** Force a specific season for API calls, ignoring stored/user selection */
-  forceSeason?: SeasonType;
+  /** Always use this season's full stats, ignoring the stored season and time period */
+  fixedSeason?: number;
 }
 
 export function usePlayersManager(options: UsePlayersManagerOptions = {}) {
-  const { forceSeason } = options;
+  const { fixedSeason } = options;
   const [renderedCount, setRenderedCount] = React.useState(25);
   const [searchTerm, setSearchTerm] = React.useState("");
   const [activeFilter, setActiveFilter] = React.useState<PlayerFilterType>(() => {
@@ -87,36 +87,32 @@ export function usePlayersManager(options: UsePlayersManagerOptions = {}) {
   const [season, setSeason] = React.useState<SeasonType>(() => getStoredSeason());
   const [timePeriod, setTimePeriod] = React.useState<TimePeriodType>(() => getStoredTimePeriod());
 
-  // Use forced season if provided, otherwise use user-selected season
-  const effectiveSeason = forceSeason ?? season;
+  // "Current" is the newest season Yahoo has, so its year isn't known until this loads
+  const currentSeason = useCurrentSeason({ enabled: fixedSeason === undefined });
+  const selectedSeason = currentSeason.data && (season === 'last' ? currentSeason.data - 1 : currentSeason.data);
+  const seasonYear = fixedSeason ?? selectedSeason;
 
   const isPitcherFilter = ["ALL_PITCHERS", "SP", "RP"].includes(activeFilter);
   const playerTypeForApi: PlayerPoolType = isPitcherFilter ? "ALL_PITCHERS" : "ALL_BATTERS";
 
-  // Derive Yahoo API stat type from UI state (use effectiveSeason for API calls)
-  const statType = React.useMemo(() => deriveStatType(effectiveSeason, timePeriod), [effectiveSeason, timePeriod]);
+  // Derive Yahoo API stat type from UI state
+  const statType = fixedSeason === undefined ? deriveStatType(season, timePeriod) : 'season';
 
-  const {
-    data: fullDataset,
-    isLoading: isLoadingPool,
-    isFetching,
-    isPaused,
-    error: poolError,
-    refetch,
-  } = usePlayerPool({
-    playerType: playerTypeForApi,
-    statType,
-    seasonYear: effectiveSeason === 'last' ? 'last' : 'current'
-  });
+  const pool = usePlayerPool({ playerType: playerTypeForApi, statType, season: seasonYear });
+  const fullDataset = pool.data;
+
+  // Until the season is known the pool can't load, so report on and retry the season request
+  const { isLoading: isLoadingQuery, isFetching, isPaused, error: queryError, refetch } =
+    seasonYear === undefined ? currentSeason : pool;
 
   // React Query pauses requests while offline: no fetch is active and nothing has failed
   const isOffline = !fullDataset && isPaused;
 
   // A failed background refetch keeps the cached players, so only report an error without them
-  const error = fullDataset || isOffline ? null : poolError;
+  const error = fullDataset || isOffline ? null : queryError;
 
   // Show the loading state while "Try Again" refetches after an error
-  const isLoadingFullDataset = isLoadingPool || (error !== null && isFetching);
+  const isLoadingFullDataset = isLoadingQuery || (error !== null && isFetching);
 
   const { filteredPlayers, totalFilteredCount, totalMatchingPlayers, isLoading } = React.useMemo(() =>
     processPlayersData(fullDataset, activeFilter, searchTerm, renderedCount, isLoadingFullDataset),
@@ -138,7 +134,7 @@ export function usePlayersManager(options: UsePlayersManagerOptions = {}) {
   // Reset renderedCount when filter, search, or season changes
   React.useEffect(() => {
     setRenderedCount(25);
-  }, [activeFilter, searchTerm, statType]);
+  }, [activeFilter, searchTerm, statType, seasonYear]);
 
   const handleFilterChange = React.useCallback((newFilter: PlayerFilterType) => {
     setActiveFilter(newFilter);
@@ -184,6 +180,7 @@ export function usePlayersManager(options: UsePlayersManagerOptions = {}) {
     activeFilter,
     searchTerm,
     season,
+    seasonYear,
     timePeriod,
     loadMorePlayers,
     onFilterChange: handleFilterChange,

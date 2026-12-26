@@ -1,5 +1,5 @@
 import { useSession, signIn, signOut } from 'next-auth/react'
-import { useUserInfo, usePlayerPool } from '@/hooks/use-yahoo-fantasy'
+import { useCurrentSeason, useUserInfo, usePlayerPool } from '@/hooks/use-yahoo-fantasy'
 import { useDraftList } from '@/hooks/use-draft-list'
 import { createPlayerLookup } from '@/lib/player-identity'
 import { usePlayersManager } from '@/hooks/use-players-manager'
@@ -19,6 +19,7 @@ import type { PlayerWithRank } from '@/types/yahoo-fantasy'
 // =============================================================================
 export const mockUseSession = useSession as jest.MockedFunction<typeof useSession>
 export const mockUseUserInfo = useUserInfo as jest.MockedFunction<typeof useUserInfo>
+export const mockUseCurrentSeason = useCurrentSeason as jest.MockedFunction<typeof useCurrentSeason>
 export const mockUsePlayerPool = usePlayerPool as jest.MockedFunction<typeof usePlayerPool>
 export const mockSignIn = signIn as jest.MockedFunction<typeof signIn>
 export const mockSignOut = signOut as jest.MockedFunction<typeof signOut>
@@ -31,6 +32,7 @@ export const mockUseInfiniteScroll = useInfiniteScroll as jest.MockedFunction<ty
 // =============================================================================
 
 type UserInfoResult = ReturnType<typeof useUserInfo>
+type CurrentSeasonResult = ReturnType<typeof useCurrentSeason>
 type PlayerPoolResult = ReturnType<typeof usePlayerPool>
 
 /**
@@ -42,6 +44,19 @@ export const createMockUserInfoResult = (overrides: Partial<UserInfoResult> = {}
   error: null,
   ...overrides,
 }) as unknown as UserInfoResult
+
+/**
+ * useCurrentSeason result; override data, isLoading, error, isFetching, or refetch
+ */
+export const createMockCurrentSeasonResult = (overrides: Partial<CurrentSeasonResult> = {}) => ({
+  data: 2026,
+  isLoading: false,
+  isFetching: false,
+  isPaused: false,
+  error: null,
+  refetch: jest.fn(),
+  ...overrides,
+}) as unknown as CurrentSeasonResult
 
 /**
  * usePlayerPool result; override data, isLoading, error, isFetching, or refetch
@@ -96,6 +111,7 @@ export const createMockSessionUnauthenticated = () => ({
 export const setupAuthenticatedWithData = () => {
   mockUseSession.mockReturnValue(createMockSessionAuthenticated())
   mockUseUserInfo.mockReturnValue(createMockUserInfoResult())
+  mockUseCurrentSeason.mockReturnValue(createMockCurrentSeasonResult())
   mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult())
 }
 
@@ -105,6 +121,7 @@ export const setupAuthenticatedWithData = () => {
 export const setupLoadingState = () => {
   mockUseSession.mockReturnValue(createMockSessionLoading())
   mockUseUserInfo.mockReturnValue(createMockUserInfoResult({ data: undefined, isLoading: true }))
+  mockUseCurrentSeason.mockReturnValue(createMockCurrentSeasonResult())
   mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult({ data: undefined, isLoading: true }))
 }
 
@@ -114,6 +131,7 @@ export const setupLoadingState = () => {
 export const setupUnauthenticatedState = () => {
   mockUseSession.mockReturnValue(createMockSessionUnauthenticated())
   mockUseUserInfo.mockReturnValue(createMockUserInfoResult())
+  mockUseCurrentSeason.mockReturnValue(createMockCurrentSeasonResult())
   mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult())
 }
 
@@ -123,6 +141,7 @@ export const setupUnauthenticatedState = () => {
 export const setupEmptyDataState = () => {
   mockUseSession.mockReturnValue(createMockSessionAuthenticated())
   mockUseUserInfo.mockReturnValue(createMockUserInfoResult())
+  mockUseCurrentSeason.mockReturnValue(createMockCurrentSeasonResult())
   mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult({ data: [] }))
 }
 
@@ -133,6 +152,7 @@ export const setupErrorState = (error = new Error('Test error')) => {
   mockUseSession.mockReturnValue(createMockSessionAuthenticated())
   mockUseUserInfo.mockReturnValue(createMockUserInfoResult())
   const refetch = jest.fn()
+  mockUseCurrentSeason.mockReturnValue(createMockCurrentSeasonResult())
   mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult({ data: undefined, error, refetch } as Partial<PlayerPoolResult>))
   return { refetch }
 }
@@ -221,6 +241,7 @@ export const setupPlayersManagerMock = (
     activeFilter: 'ALL_PLAYERS' as const,
     searchTerm: '',
     season: 'current' as const,
+    seasonYear: 2026,
     timePeriod: 'full' as const,
     ...mockFns,
     ...overrides,

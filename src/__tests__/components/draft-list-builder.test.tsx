@@ -8,6 +8,7 @@ import {
   setupPlayersManagerMock,
   setupInfiniteScrollMock,
   mockUsePlayerPool,
+  mockUsePlayersManager,
   createMockPlayerPoolResult,
 } from '@/__tests__/utils/test-mocks';
 import {
@@ -108,6 +109,26 @@ describe('DraftListBuilder', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe('season', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('should use the previous calendar year everywhere and name it in the stats popup', async () => {
+      jest.useFakeTimers({ now: new Date(2027, 0, 2) });
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      setup();
+
+      expect(mockUsePlayersManager).toHaveBeenLastCalledWith({ fixedSeason: 2026 });
+      expect(mockUsePlayerPool.mock.calls.length).toBeGreaterThan(0);
+      mockUsePlayerPool.mock.calls.forEach(([options]) => expect(options.season).toBe(2026));
+
+      await user.click(screen.getAllByRole('button', { name: /^View Stats: / })[0]);
+
+      expect(await screen.findByText('2026 Season Stats')).toBeInTheDocument();
+    });
   });
 
   describe('rendering', () => {

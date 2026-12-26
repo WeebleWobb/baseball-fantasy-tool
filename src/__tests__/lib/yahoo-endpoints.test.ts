@@ -3,6 +3,7 @@ import { toAllowedYahooPath } from '@/lib/yahoo-endpoints'
 describe('toAllowedYahooPath', () => {
   it.each([
     '/users;use_login=1/profile',
+    '/game/mlb',
     '/games;game_codes=mlb;seasons=2026',
     '/game/469/players;start=0;count=25;sort=AR;status=A;position=B/stats',
     '/game/469/players;start=50;count=1;sort=AR;status=A;position=P/stats;type=season',
@@ -23,6 +24,10 @@ describe('toAllowedYahooPath', () => {
     '/league/123/teams',
     '/users;use_login=1/profile/../x',
     '/users;use_login=1/games',
+    '/game/nfl',
+    '/game/mlb/',
+    '/game/mlb/leagues',
+    '/game/mlb;out=players',
     '/games;game_codes=nfl;seasons=2026',
     '/games;game_codes=mlb;seasons=26',
     '/game/mlb/players;start=0;count=25;sort=AR;status=A;position=B/stats',
