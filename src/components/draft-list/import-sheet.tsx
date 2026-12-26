@@ -21,6 +21,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { PLAYER_POOL_LIMITS } from '@/lib/constants';
 import {
@@ -28,8 +35,9 @@ import {
   parseCSV,
   matchPlayers,
   toStoredPlayers,
-  filterDuplicates,
+  markDuplicates,
   IMPORT_OPTIONS,
+  type MarkedMatch,
   type MatchResult,
   type ImportLayout,
 } from '@/lib/csv-import';
@@ -62,9 +70,13 @@ interface ImportState {
   file: File | null;
   fileContent: string | null;
   matches: MatchResult[];
+  /** Player keys chosen for rows that could be more than one player, by row index */
+  choices: Record<number, string>;
   error: string | null;
-  duplicateCount: number;
 }
+
+/** Choice for leaving a row out of the import */
+const SKIP = 'skip';
 
 const initialState: ImportState = {
   step: 'upload',
@@ -73,9 +85,43 @@ const initialState: ImportState = {
   file: null,
   fileContent: null,
   matches: [],
+  choices: {},
   error: null,
-  duplicateCount: 0,
 };
+
+function getStatusLabel({ matched, duplicate, candidates }: MarkedMatch, choice: string | undefined): string {
+  if (duplicate === 'saved') return 'Already in list';
+  if (duplicate === 'repeat') return 'Listed more than once';
+  if (matched) return 'Matched';
+  if (choice === SKIP) return 'Not imported';
+  return candidates ? 'Choose a player' : 'Not found';
+}
+
+interface PlayerChoiceProps {
+  name: string;
+  candidates: PlayerWithRank[];
+  choice: string | undefined;
+  onChoose: (choice: string) => void;
+}
+
+/** Dropdown for a row that could be more than one player */
+function PlayerChoice({ name, candidates, choice, onChoose }: PlayerChoiceProps) {
+  return (
+    <Select value={choice ?? ''} onValueChange={onChoose}>
+      <SelectTrigger size="sm" className="w-full" aria-label={`Choose player for ${name}`}>
+        <SelectValue placeholder={name} />
+      </SelectTrigger>
+      <SelectContent>
+        {candidates.map((player) => (
+          <SelectItem key={player.player_key} value={player.player_key}>
+            {[player.name.full, player.editorial_team_abbr, player.display_position].filter(Boolean).join(', ')}
+          </SelectItem>
+        ))}
+        <SelectItem value={SKIP}>Don&apos;t import</SelectItem>
+      </SelectContent>
+    </Select>
+  );
+}
 
 export function ImportSheet({
   open,
@@ -98,23 +144,13 @@ export function ImportSheet({
   }, [open]);
 
   const processFile = React.useCallback(
-    (content: string, layout: ImportLayout, mode: ImportMode) => {
+    (content: string, layout: ImportLayout) => {
       const parseResult = parseCSV(content, layout);
-
-      if (!parseResult.success) {
-        return { error: parseResult.error, matches: [], duplicateCount: 0 };
-      }
-
-      const matches = matchPlayers(parseResult.rows, availablePlayers);
-      const { newMatches, duplicateCount } = filterDuplicates(matches, currentPlayers);
-
-      return {
-        error: null,
-        matches: mode === 'append' ? newMatches : matches,
-        duplicateCount: mode === 'append' ? duplicateCount : 0,
-      };
+      return parseResult.success
+        ? { error: null, choices: {}, matches: matchPlayers(parseResult.rows, availablePlayers) }
+        : { error: parseResult.error, choices: {}, matches: [] };
     },
-    [availablePlayers, currentPlayers]
+    [availablePlayers]
   );
 
   const handleFileSelect = React.useCallback(
@@ -130,41 +166,33 @@ export function ImportSheet({
 
       // Read file content
       const content = await file.text();
-      const result = processFile(content, state.layout, state.mode);
+      const result = processFile(content, state.layout);
 
       setState((prev) => ({
         ...prev,
         step: 'preview',
         file,
         fileContent: content,
-        matches: result.matches,
-        duplicateCount: result.duplicateCount,
-        error: result.error,
+        ...result,
       }));
     },
-    [processFile, state.layout, state.mode, poolUnavailable]
+    [processFile, state.layout, poolUnavailable]
   );
 
-  const handleModeChange = React.useCallback(
-    (mode: ImportMode) => {
-      setState((prev) => {
-        // If we have file content, re-process with new mode
-        if (prev.fileContent) {
-          const result = processFile(prev.fileContent, prev.layout, mode);
-          return { ...prev, mode, ...result };
-        }
-        return { ...prev, mode };
-      });
-    },
-    [processFile]
-  );
+  const handleModeChange = React.useCallback((mode: ImportMode) => {
+    setState((prev) => ({ ...prev, mode }));
+  }, []);
+
+  const handleChoose = React.useCallback((index: number, choice: string) => {
+    setState((prev) => ({ ...prev, choices: { ...prev.choices, [index]: choice } }));
+  }, []);
 
   const handleLayoutChange = React.useCallback(
     (layout: ImportLayout) => {
       setState((prev) => {
         // If we have file content, re-process with new layout
         if (prev.fileContent) {
-          const result = processFile(prev.fileContent, layout, prev.mode);
+          const result = processFile(prev.fileContent, layout);
           return { ...prev, layout, ...result };
         }
         return { ...prev, layout };
@@ -198,23 +226,35 @@ export function ImportSheet({
     [handleFileSelect]
   );
 
-  const handleImport = React.useCallback(() => {
-    const matchedCount = state.matches.filter((m) => m.matched !== null).length;
+  // Rows with the user's choices applied. Only Append checks the current list, since Replace drops it.
+  const { matches, choices, mode } = state;
+  const rows = React.useMemo(() => {
+    const chosen = matches.map((match, index) => {
+      const player = match.candidates?.find((candidate) => candidate.player_key === choices[index]);
+      return player ? { ...match, matched: player } : match;
+    });
+    return markDuplicates(chosen, mode === 'append' ? currentPlayers : []);
+  }, [matches, choices, mode, currentPlayers]);
+
+  const importedRows = rows.filter((row) => row.matched && !row.duplicate);
+  const matchedCount = importedRows.length;
+  const unmatchedCount = rows.filter((row) => !row.matched && !row.candidates).length;
+  const choiceCount = rows.filter((row) => row.candidates).length;
+  const savedCount = rows.filter((row) => row.duplicate === 'saved').length;
+  const repeatCount = rows.filter((row) => row.duplicate === 'repeat').length;
+  const totalCount = rows.length;
+
+  const handleImport = () => {
     if (poolUnavailable || matchedCount === 0) return;
 
-    const players = toStoredPlayers(state.matches);
-    const result = onImport(players, state.mode);
+    const result = onImport(toStoredPlayers(importedRows), mode);
 
     if (result.success) {
       onOpenChange(false);
     } else {
       setState((prev) => ({ ...prev, error: result.error || 'Import failed' }));
     }
-  }, [state.matches, state.mode, onImport, onOpenChange, poolUnavailable]);
-
-  const matchedCount = state.matches.filter((m) => m.matched !== null).length;
-  const unmatchedCount = state.matches.filter((m) => m.matched === null).length;
-  const totalCount = state.matches.length + state.duplicateCount;
+  };
 
   // A one-column file read as two columns puts the team in the name, so nobody matches
   const suggestSingleColumn =
@@ -224,7 +264,7 @@ export function ImportSheet({
     state.matches.every(({ parsed }) => parsed.rawRow.length === 1 && parsed.rawRow[0].includes(','));
 
   // Replace drops every current player the file doesn't match
-  const isMatched = createPlayerLookup(state.matches.flatMap((m) => m.matched ?? []));
+  const isMatched = createPlayerLookup(rows.flatMap((row) => row.matched ?? []));
   const removedCount =
     state.mode === 'replace' && matchedCount > 0
       ? currentPlayers.filter((player) => !isMatched(player)).length
@@ -367,9 +407,14 @@ export function ImportSheet({
             <>
               <div className="mb-3 text-sm text-muted-foreground">
                 {matchedCount} of {totalCount} players matched
-                {state.duplicateCount > 0 && (
+                {savedCount > 0 && (
                   <span className="text-amber-600">
-                    {' '}({state.duplicateCount} already in list)
+                    {' '}({savedCount} already in list)
+                  </span>
+                )}
+                {repeatCount > 0 && (
+                  <span className="text-amber-600">
+                    {' '}({repeatCount} listed more than once)
                   </span>
                 )}
               </div>
@@ -385,38 +430,42 @@ export function ImportSheet({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {state.matches.map((match, index) => (
-                      <TableRow
-                        key={index}
-                        className={cn(
-                          match.matched === null && 'bg-amber-50 dark:bg-amber-950/20'
-                        )}
-                      >
-                        <TableCell>
-                          {match.matched ? (
-                            <CheckCircle2 className="h-4 w-4 text-green-600" />
-                          ) : (
-                            <AlertTriangle className="h-4 w-4 text-amber-500" />
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {match.matched?.name.full || match.parsed.name}
-                        </TableCell>
-                        <TableCell>
-                          {match.matched?.editorial_team_abbr || match.parsed.team || '-'}
-                        </TableCell>
-                        <TableCell>
-                          <span
-                            className={cn(
-                              'text-xs',
-                              match.matched ? 'text-green-600' : 'text-amber-600'
+                    {rows.map((row, index) => {
+                      const { parsed, matched, candidates, duplicate } = row;
+                      // The summary counts players already in the list. A row with a choice stays so it can be changed.
+                      if (duplicate === 'saved' && !candidates) return null;
+                      const isImported = matched !== null && !duplicate;
+
+                      return (
+                        <TableRow key={index} className={cn(!isImported && 'bg-amber-50 dark:bg-amber-950/20')}>
+                          <TableCell>
+                            {isImported ? (
+                              <CheckCircle2 className="h-4 w-4 text-green-600" />
+                            ) : (
+                              <AlertTriangle className="h-4 w-4 text-amber-500" />
                             )}
-                          >
-                            {match.matched ? 'Matched' : 'Not found'}
-                          </span>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                          </TableCell>
+                          <TableCell>
+                            {candidates ? (
+                              <PlayerChoice
+                                name={parsed.name}
+                                candidates={candidates}
+                                choice={choices[index]}
+                                onChoose={(choice) => handleChoose(index, choice)}
+                              />
+                            ) : (
+                              matched?.name.full || parsed.name
+                            )}
+                          </TableCell>
+                          <TableCell>{matched?.editorial_team_abbr || parsed.team || '-'}</TableCell>
+                          <TableCell>
+                            <span className={cn('text-xs', isImported ? 'text-green-600' : 'text-amber-600')}>
+                              {getStatusLabel(row, choices[index])}
+                            </span>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>
@@ -425,6 +474,13 @@ export function ImportSheet({
                 <p role="status" className="mt-3 flex items-center gap-2 text-sm text-amber-600">
                   <AlertTriangle className="h-4 w-4 flex-shrink-0" />
                   No players matched. If your rows look like &quot;Mike Trout, LAA&quot;, choose the Single Column format.
+                </p>
+              )}
+
+              {choiceCount > 0 && (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  {choiceCount} row{choiceCount !== 1 ? 's' : ''} could be more than one player. Rows without a choice
+                  will not be imported.
                 </p>
               )}
 

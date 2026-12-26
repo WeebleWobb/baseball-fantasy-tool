@@ -3,7 +3,7 @@ import {
   parseCSV,
   matchPlayers,
   toStoredPlayers,
-  filterDuplicates,
+  markDuplicates,
   MAX_FILE_SIZE,
   ALLOWED_EXTENSIONS,
   ALLOWED_MIME_TYPES,
@@ -216,6 +216,26 @@ describe('csv-import', () => {
       });
     });
 
+    describe('team column in the 2 Columns formats', () => {
+      it.each([
+        { file: 'a row with a blank team', content: 'Judge,NYY\nNobody,\nTrout,LAA', teams: ['NYY', undefined, 'LAA'] },
+        { file: 'a first row with only a name', content: 'Mike Trout\nJudge,NYY', teams: [undefined, 'NYY'] },
+        { file: 'a position before the team', content: 'M. Trout,OF,LAA', teams: ['LAA'] },
+        { file: 'a position after the team', content: 'M. Trout,LAA,OF', teams: ['LAA'] },
+        { file: 'a position in the team column', content: 'M. Trout,LAA\nA. Judge,OF', teams: ['LAA', undefined] },
+        { file: 'a year before the team', content: 'M. Trout,2024,LAA', teams: ['LAA'] },
+        { file: 'a team between other columns', content: '1,M. Trout,OF,LAA,35\n2,A. Judge,OF,NYY,34', teams: ['LAA', 'NYY'] },
+        { file: 'short first names in their own column', content: 'Trout,Mike,LAA\nJudge,Aaron,NYY', teams: ['LAA', 'NYY'] },
+        { file: 'a sparse notes column', content: 'M. Trout,IL,LAA\nA. Judge,,NYY', teams: ['LAA', 'NYY'] },
+        { file: 'a league column and a blank team', content: 'M. Trout,LAA,AL\nA. Judge,NYY,AL\nFree Agent,,NL', teams: ['LAA', 'NYY', undefined] },
+        { file: 'no teams', content: 'Mike Trout,Los Angeles\nAaron Judge,New York', teams: [undefined, undefined] },
+        { file: 'mostly long words', content: 'Mike Trout,Angels\nAaron Judge,Yankees\nJuan Soto,Mets', teams: [undefined, undefined, undefined] },
+      ])('reads teams from a file with $file', ({ content, teams }) => {
+        const result = parseCSV(content, 'multi-last-first');
+        expect(result.success && result.rows.map((row) => row.team)).toEqual(teams);
+      });
+    });
+
     describe('error handling', () => {
       it('returns error for empty content', () => {
         expect(parseCSV('', 'single')).toEqual({ success: false, error: 'No player data found in file' });
@@ -377,13 +397,96 @@ describe('csv-import', () => {
         expect(results[0].matched).toBeNull();
       });
 
-      it('leaves the row unmatched when the last name is ambiguous', () => {
-        const results = matchPlayers(
-          [{ name: 'J. Ramirez', team: 'CLE', rawRow: ['J. Ramirez', 'CLE'] }],
-          [...mockPlayers, anaRamirez]
-        );
-        expect(results[0].matched).toBeNull();
-        expect(results[0].confidence).toBe('none');
+      it('uses the first initial to choose between them', () => {
+        const [result] = matchPlayers([{ name: 'J. Ramirez', team: 'CLE', rawRow: [] }], [...mockPlayers, anaRamirez]);
+        expect(result.matched?.player_key).toBe('mlb.p.2');
+      });
+
+      it.each([
+        ['Josh Ramirez', undefined],
+        ['Jose A. Ramirez', 'mlb.p.2'],
+      ])('compares the whole first name of %s', (name, expected) => {
+        const [result] = matchPlayers([{ name, team: 'CLE', rawRow: [] }], [...mockPlayers, anaRamirez]);
+        expect(result.matched?.player_key).toBe(expected);
+        expect(result.candidates).toBeUndefined();
+      });
+
+      it('asks which player a last name alone means', () => {
+        const [result] = matchPlayers([{ name: 'Ramirez', team: 'CLE', rawRow: [] }], [...mockPlayers, anaRamirez]);
+        expect(result).toMatchObject({ matched: null, confidence: 'none' });
+        expect(result.candidates?.map((player) => player.player_key)).toEqual(['mlb.p.2', 'mlb.p.6']);
+      });
+
+      it('matches the initial to a player with a suffix when the one without has another initial', () => {
+        const anaGarcia = createMockPlayerWithRank({
+          player_key: 'mlb.p.7',
+          name: { full: 'Ana Garcia', first: 'Ana', last: 'Garcia' },
+          editorial_team_abbr: 'WSH',
+        });
+        const [result] = matchPlayers([{ name: 'L. Garcia', team: 'WSH', rawRow: [] }], [garciaJr, anaGarcia]);
+        expect(result.matched).toBe(garciaJr);
+      });
+    });
+
+    describe('when a full name fits several players', () => {
+      const player = (id: number, full: string, team: string) => {
+        const [first, ...last] = full.replace(/ \(.*/, '').split(' ');
+        return createMockPlayerWithRank({
+          player_key: `469.p.${id}`,
+          name: { full, first, last: last.join(' ') },
+          editorial_team_abbr: team,
+        });
+      };
+      const dodger = player(1, 'Max Muncy', 'LAD');
+      const athletic = player(2, 'Max Muncy', 'ATH');
+      const batter = player(3, 'Shohei Ohtani (Batter)', 'LAD');
+      const pitcher = player(4, 'Shohei Ohtani (Pitcher)', 'LAD');
+      const garcia = player(5, 'Luis Garcia', 'HOU');
+      const garciaJr = player(6, 'Luis Garcia Jr.', 'WSH');
+      const garciaIII = player(7, 'Luis Garcia III', 'SEA');
+
+      // Both orders, so the result doesn't depend on which player is listed last
+      const matchInBothOrders = (name: string, team: string | undefined, pool: PlayerWithRank[]) =>
+        [pool, [...pool].reverse()].map((players) => matchPlayers([{ name, team, rawRow: [] }], players)[0]);
+
+      it.each([
+        { name: 'Max Muncy', team: 'LAD', pool: [dodger, athletic], expected: dodger },
+        { name: 'Max Muncy', team: 'ath', pool: [dodger, athletic], expected: athletic },
+        { name: 'Shohei Ohtani (Batter)', team: 'LAD', pool: [batter, pitcher], expected: batter },
+        { name: 'Shohei Ohtani (Pitcher)', team: undefined, pool: [batter, pitcher], expected: pitcher },
+        { name: 'Max Muncy (Batter)', team: 'LAD', pool: [dodger, athletic], expected: dodger },
+        { name: 'Luis Garcia', team: 'HOU', pool: [garcia, garciaJr], expected: garcia },
+        { name: 'Luis Garcia', team: undefined, pool: [garcia, garciaJr], expected: garcia },
+        { name: 'Luis Garcia', team: 'SEA', pool: [garciaJr, garciaIII], expected: garciaIII },
+        // Nobody else has the name, so an out-of-date team doesn't matter
+        { name: 'Max Muncy', team: 'SEA', pool: [dodger], expected: dodger },
+        { name: 'Luis Garcia', team: 'SEA', pool: [garcia, garciaJr], expected: garcia },
+      ])('matches $name, $team to $expected.name.full, $expected.editorial_team_abbr', ({ name, team, pool, expected }) => {
+        for (const result of matchInBothOrders(name, team, pool)) {
+          expect(result.matched).toBe(expected);
+          expect(result.candidates).toBeUndefined();
+        }
+      });
+
+      it.each([
+        { why: 'no team', name: 'Max Muncy', team: undefined, pool: [dodger, athletic] },
+        { why: 'a team neither is on', name: 'Max Muncy', team: 'SEA', pool: [dodger, athletic] },
+        { why: 'both on the team', name: 'Shohei Ohtani', team: 'LAD', pool: [batter, pitcher] },
+        { why: 'both on the team, by initial', name: 'S. Ohtani', team: 'LAD', pool: [batter, pitcher] },
+        { why: 'the team of the player with a suffix', name: 'Luis Garcia', team: 'WSH', pool: [garcia, garciaJr] },
+        { why: 'only players with a suffix', name: 'Luis Garcia', team: undefined, pool: [garciaJr, garciaIII] },
+      ])('asks which player $name means with $why', ({ name, team, pool }) => {
+        for (const result of matchInBothOrders(name, team, pool)) {
+          expect(result.matched).toBeNull();
+          expect(result.candidates).toHaveLength(2);
+          expect(result.candidates).toEqual(expect.arrayContaining(pool));
+        }
+      });
+
+      it('does not match a batter row to the pitcher when only the pitcher is listed', () => {
+        const [result] = matchPlayers([{ name: 'Shohei Ohtani (Batter)', team: 'LAD', rawRow: [] }], [pitcher]);
+        expect(result.matched).toBeNull();
+        expect(result.candidates).toBeUndefined();
       });
     });
 
@@ -499,50 +602,31 @@ describe('csv-import', () => {
     });
   });
 
-  describe('filterDuplicates', () => {
-    it('filters out players already in draft list', () => {
-      const matches = [
-        {
-          parsed: { name: 'Mike Trout', rawRow: [] },
-          matched: createMockPlayerWithRank({ player_key: 'mlb.p.1' }),
-          confidence: 'exact' as const,
-        },
-        {
-          parsed: { name: 'Aaron Judge', rawRow: [] },
-          matched: createMockPlayerWithRank({ player_key: 'mlb.p.2' }),
-          confidence: 'exact' as const,
-        },
-      ];
-      const result = filterDuplicates(matches, [toStoredPlayer(matches[0].matched)]);
-      expect(result.newMatches).toHaveLength(1);
-      expect(result.newMatches[0].matched?.player_key).toBe('mlb.p.2');
-      expect(result.duplicateCount).toBe(1);
+  describe('markDuplicates', () => {
+    const toMatch = (matched: PlayerWithRank | null) => ({
+      parsed: { name: 'Any Name', rawRow: [] },
+      matched,
+      confidence: matched ? ('exact' as const) : ('none' as const),
+    });
+    const trout = createMockPlayerWithRank({ player_key: '469.p.1', name: { full: 'Mike Trout', first: 'Mike', last: 'Trout' } });
+    const judge = createMockPlayerWithRank({ player_key: '469.p.2', name: { full: 'Aaron Judge', first: 'Aaron', last: 'Judge' } });
+    const mark = (players: (PlayerWithRank | null)[], saved: PlayerWithRank[] = []) =>
+      markDuplicates(players.map(toMatch), saved.map(toStoredPlayer)).map((match) => match.duplicate);
+
+    it('marks players already in the draft list', () => {
+      expect(mark([trout, judge], [trout])).toEqual(['saved', undefined]);
     });
 
-    it('keeps unmatched players in results', () => {
-      const matches = [
-        {
-          parsed: { name: 'Unknown', rawRow: [] },
-          matched: null,
-          confidence: 'none' as const,
-        },
-      ];
-      const result = filterDuplicates(matches, []);
-      expect(result.newMatches).toHaveLength(1);
-      expect(result.duplicateCount).toBe(0);
+    it('marks every row after the first for one player', () => {
+      expect(mark([trout, judge, trout, trout])).toEqual([undefined, undefined, 'repeat', 'repeat']);
     });
 
-    it('returns zero duplicates when none exist', () => {
-      const matches = [
-        {
-          parsed: { name: 'Mike Trout', rawRow: [] },
-          matched: createMockPlayerWithRank({ player_key: 'mlb.p.1' }),
-          confidence: 'exact' as const,
-        },
-      ];
-      const result = filterDuplicates(matches, []);
-      expect(result.newMatches).toHaveLength(1);
-      expect(result.duplicateCount).toBe(0);
+    it('marks repeated rows of a saved player as saved', () => {
+      expect(mark([trout, trout], [trout])).toEqual(['saved', 'saved']);
+    });
+
+    it('does not mark rows without a player', () => {
+      expect(mark([null, null])).toEqual([undefined, undefined]);
     });
   });
 });

@@ -497,6 +497,124 @@ describe('ImportSheet', () => {
     });
   });
 
+  it('imports a player listed twice once, at the first rank', async () => {
+    const onImport = jest.fn(() => ({ success: true }));
+    render(<ImportSheet {...defaultProps} onImport={onImport} />);
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await userEvent.upload(fileInput, createMockFile('Mike Trout,LAA\nAaron Judge,NYY\nM. Trout,LAA'));
+
+    expect(await screen.findByText(/2 of 3 players matched/)).toHaveTextContent('(1 listed more than once)');
+    expect(screen.getByRole('row', { name: 'Mike Trout LAA Listed more than once' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Import 2 Players' }));
+    expect(onImport).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({ player_key: 'mlb.p.1', originalRank: 1 }),
+        expect.objectContaining({ player_key: 'mlb.p.2', originalRank: 2 }),
+      ],
+      'append'
+    );
+  });
+
+  describe('when a row could be more than one player', () => {
+    const muncy = { name: { full: 'Max Muncy', first: 'Max', last: 'Muncy' } };
+    const dodger = createMockPlayerWithRank({ ...muncy, player_key: 'mlb.p.4', editorial_team_abbr: 'LAD', display_position: '3B' });
+    const athletic = createMockPlayerWithRank({ ...muncy, player_key: 'mlb.p.5', editorial_team_abbr: 'ATH', display_position: '2B' });
+    const props = { ...defaultProps, availablePlayers: [...mockPlayers, dodger, athletic] };
+
+    // Radix Select scrolls to the open option, which jsdom doesn't support
+    beforeAll(() => {
+      Element.prototype.scrollIntoView = jest.fn();
+    });
+    afterAll(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+
+    const upload = async (content: string) => {
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await userEvent.upload(fileInput, createMockFile(content));
+      await screen.findByText(/\d+ players matched/);
+    };
+    const choose = async (option: string, row = 0) => {
+      screen.getAllByRole('combobox', { name: 'Choose player for Max Muncy' })[row].focus();
+      await userEvent.keyboard('{Enter}');
+      (await screen.findByRole('option', { name: option })).focus();
+      await userEvent.keyboard('{Enter}');
+    };
+
+    it('imports the chosen player at the rank in the file', async () => {
+      const onImport = jest.fn(() => ({ success: true }));
+      render(<ImportSheet {...props} onImport={onImport} />);
+      await upload('Mike Trout,LAA\nMax Muncy,\nAaron Judge,NYY');
+
+      expect(screen.getByText(/2 of 3 players matched/)).toBeInTheDocument();
+      expect(screen.getByText('Choose a player')).toBeInTheDocument();
+      expect(screen.getByText(/1 row could be more than one player/)).toBeInTheDocument();
+      expect(screen.queryByText(/Unmatched players will not be imported/)).not.toBeInTheDocument();
+
+      await choose('Max Muncy, LAD, 3B');
+
+      expect(screen.getByText(/3 of 3 players matched/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Import 3 Players' }));
+      expect(onImport).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({ player_key: 'mlb.p.1' }),
+          expect.objectContaining({ player_key: 'mlb.p.4', originalRank: 2 }),
+          expect.objectContaining({ player_key: 'mlb.p.2' }),
+        ],
+        'append'
+      );
+    });
+
+    it('lets the choice be changed or skipped', async () => {
+      const onImport = jest.fn(() => ({ success: true }));
+      render(<ImportSheet {...props} onImport={onImport} />);
+      await upload('Mike Trout,LAA\nMax Muncy,');
+
+      await choose('Max Muncy, LAD, 3B');
+      await choose("Don't import");
+      expect(screen.getByText('Not imported')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Import 1 Player' })).toBeInTheDocument();
+
+      await choose('Max Muncy, ATH, 2B');
+      await userEvent.click(screen.getByRole('button', { name: 'Import 2 Players' }));
+      expect(onImport).toHaveBeenCalledWith(
+        [expect.objectContaining({ player_key: 'mlb.p.1' }), expect.objectContaining({ player_key: 'mlb.p.5' })],
+        'append'
+      );
+    });
+
+    it('imports one player chosen for two rows once', async () => {
+      render(<ImportSheet {...props} />);
+      await upload('Max Muncy,\nMax Muncy,');
+
+      await choose('Max Muncy, LAD, 3B', 0);
+      await choose('Max Muncy, LAD, 3B', 1);
+      expect(screen.getByText('Listed more than once')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Import 1 Player' })).toBeInTheDocument();
+
+      await choose('Max Muncy, ATH, 2B', 1);
+      expect(screen.getByRole('button', { name: 'Import 2 Players' })).toBeInTheDocument();
+    });
+
+    it('keeps the choice when the import mode changes, and clears it when the format does', async () => {
+      render(<ImportSheet {...props} currentPlayers={[toStoredPlayer(dodger)]} />);
+      await upload('Max Muncy');
+
+      await choose('Max Muncy, LAD, 3B');
+      expect(screen.getByText('Already in list')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Import 0 Players' })).toBeDisabled();
+
+      await userEvent.click(screen.getByLabelText('Replace existing list'));
+      expect(screen.getByRole('button', { name: 'Import 1 Player' })).toBeInTheDocument();
+      expect(screen.queryByText(/Importing will remove/)).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('radio', { name: /Single Column/i }));
+      expect(screen.getByText('Choose a player')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Import 0 Players' })).toBeDisabled();
+    });
+  });
+
   describe('cancel and close', () => {
     it('calls onOpenChange when cancel is clicked', async () => {
       const onOpenChange = jest.fn();

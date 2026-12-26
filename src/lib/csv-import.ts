@@ -58,6 +58,13 @@ export interface MatchResult {
   parsed: ParsedCSVRow;
   matched: PlayerWithRank | null;
   confidence: 'exact' | 'fuzzy' | 'none';
+  /** Set when the row could be any of these players, so the user has to choose */
+  candidates?: PlayerWithRank[];
+}
+
+export interface MarkedMatch extends MatchResult {
+  /** Why a matched row isn't imported: the player is in the draft list, or an earlier row has them */
+  duplicate?: 'saved' | 'repeat';
 }
 
 export interface CSVParseResult {
@@ -121,25 +128,34 @@ function detectNameColumn(rows: string[][]): number {
   return allNumeric ? 1 : 0;
 }
 
+/** Positions short enough to pass for a team abbreviation */
+const POSITION = /^(1B|2B|3B|SS|LF|CF|RF|OF|IF|CI|MI|INF|DH|UT|Util|SP|RP)$/i;
+
+/** Team abbreviations are typically 2-4 letters */
+function canBeTeam(value: string): boolean {
+  return /^[a-z]{2,4}$/i.test(value) && !POSITION.test(value);
+}
+
 /**
- * Detect which column contains team abbreviations
+ * Detect which column contains team abbreviations: the one with the most different ones, if they are at
+ * least half of its filled cells. That keeps short first names and columns like AL/NL from passing for teams.
  */
 function detectTeamColumn(rows: string[][], nameCol: number): number | null {
-  if (rows.length === 0 || rows[0].length <= 1) return null;
+  const columnCount = rows.reduce((widest, row) => Math.max(widest, row.length), 0);
+  let teamCol: number | null = null;
+  let mostTeams = 0;
 
-  // Common team column positions relative to name
-  const possibleTeamCols = [nameCol + 1, rows[0].length - 1].filter(
-    (col) => col !== nameCol && col < rows[0].length && col >= 0
-  );
-
-  for (const col of possibleTeamCols) {
-    const values = rows.slice(0, Math.min(5, rows.length)).map((r) => r[col]?.trim() || '');
-    // Team abbrs are typically 2-3 characters
-    const looksLikeTeam = values.every((v) => v.length >= 2 && v.length <= 4);
-    if (looksLikeTeam) return col;
+  for (let col = nameCol + 1; col < columnCount; col++) {
+    const values = rows.map((row) => row[col]?.trim()).filter(Boolean);
+    const teams = values.filter(canBeTeam);
+    const differentTeams = new Set(teams.map((team) => team.toLowerCase())).size;
+    if (differentTeams > mostTeams && teams.length >= values.length / 2) {
+      teamCol = col;
+      mostTeams = differentTeams;
+    }
   }
 
-  return null;
+  return teamCol;
 }
 
 /**
@@ -149,9 +165,6 @@ function isHeaderRow(row: string[]): boolean {
   const headerPatterns = /^(name|player|first|last|team|pos|position|rank|#)$/i;
   return row.some((cell) => headerPatterns.test(cell.trim()));
 }
-
-/** Positions short enough to pass for a team abbreviation */
-const POSITION = /^(1B|2B|3B|SS|LF|CF|RF|OF|IF|CI|MI|INF|DH|UT|Util|SP|RP)$/i;
 
 /**
  * Parse a single-column row like "First Last, Team". Quoted rows arrive as one cell and unquoted ones
@@ -165,10 +178,7 @@ function parseSingleColumnRow(row: string[]): { name: string; team?: string } {
   const hasSuffix = rest.length > 0 && NAME_SUFFIX.test(` ${rest[0]}`);
   const name = hasSuffix ? `${first} ${rest[0]}` : first;
 
-  // Team abbreviations are typically 2-4 letters
-  const team = rest
-    .slice(hasSuffix ? 1 : 0)
-    .find((part) => /^[a-z]{2,4}$/i.test(part) && !POSITION.test(part));
+  const team = rest.slice(hasSuffix ? 1 : 0).find(canBeTeam);
   return { name, team };
 }
 
@@ -182,7 +192,8 @@ function parseMultiColumnRow(
   layout: 'multi-first-last' | 'multi-last-first'
 ): { name: string; team?: string } {
   let name = row[nameCol]?.trim() || '';
-  const team = teamCol !== null ? row[teamCol]?.trim() : undefined;
+  const teamCell = teamCol !== null ? row[teamCol]?.trim() : undefined;
+  const team = teamCell && canBeTeam(teamCell) ? teamCell : undefined;
 
   // Handle comma in name column based on selected format
   if (name.includes(',')) {
@@ -265,64 +276,115 @@ export function parseCSV(content: string, layout: ImportLayout): ParseResult {
   return { success: true, rows: parsedRows };
 }
 
+/** Yahoo lists a two-way player twice: "Shohei Ohtani (Batter)" and "Shohei Ohtani (Pitcher)" */
+function getTwoWayLabel(name: string): string | undefined {
+  return /\((batter|pitcher)\)\s*$/i.exec(name)?.[1].toLowerCase();
+}
+
+/** The players `test` accepts, or all of them when it accepts none */
+function narrow(players: PlayerWithRank[], test: (player: PlayerWithRank) => boolean): PlayerWithRank[] {
+  const kept = players.filter(test);
+  return kept.length > 0 ? kept : players;
+}
+
+/** Returns a function that finds every player a CSV row could mean */
+function createCandidateFinder(availablePlayers: PlayerWithRank[]): (parsed: ParsedCSVRow) => PlayerWithRank[] {
+  // Each name is looked up with its suffix kept ("luis garcia jr") and stripped ("luis garcia")
+  const byFullName = new Map<string, PlayerWithRank[]>();
+  const byBaseFullName = new Map<string, PlayerWithRank[]>();
+  const byLastAndTeam = new Map<string, PlayerWithRank[]>();
+  const byBaseLastAndTeam = new Map<string, PlayerWithRank[]>();
+  const add = (map: Map<string, PlayerWithRank[]>, key: string, player: PlayerWithRank) => {
+    const players = map.get(key);
+    if (players) players.push(player);
+    else map.set(key, [player]);
+  };
+
+  for (const player of dedupePlayers(availablePlayers)) {
+    add(byFullName, nameKey(player.name.full), player);
+    add(byBaseFullName, normalizeName(player.name.full), player);
+
+    const team = player.editorial_team_abbr.toLowerCase();
+    add(byLastAndTeam, `${nameKey(player.name.last)}|${team}`, player);
+    add(byBaseLastAndTeam, `${normalizeName(player.name.last)}|${team}`, player);
+  }
+
+  const findByFullName = (name: string, team: string | undefined): PlayerWithRank[] => {
+    const onTeam = (player: PlayerWithRank) => player.editorial_team_abbr.toLowerCase() === team;
+    const sameName = byFullName.get(nameKey(name)) ?? [];
+    const sameBaseName = byBaseFullName.get(normalizeName(name)) ?? [];
+
+    // A CSV or Yahoo may leave the suffix off, but "Garcia III" can't be one of several other Garcias
+    if (sameName.length === 0) {
+      const hasSuffix = NAME_SUFFIX.test(cleanName(name));
+      return hasSuffix && sameBaseName.length > 1 ? [] : narrow(sameBaseName, onTeam);
+    }
+
+    // "Luis Garcia, WSH" when only Luis Garcia Jr. plays there: a missing suffix or an old team
+    if (!sameName.some(onTeam)) {
+      const onTeamWithSuffix = NAME_SUFFIX.test(cleanName(name)) ? [] : sameBaseName.filter(onTeam);
+      return [...sameName, ...onTeamWithSuffix];
+    }
+    return narrow(sameName, onTeam);
+  };
+
+  const findByLastName = (name: string, team: string): PlayerWithRank[] => {
+    // A one-word name ("Judge") comes back as firstName and is the last name here.
+    const { firstName, lastName } = splitName(name);
+    const last = lastName || firstName;
+    const csvFirst = lastName ? nameKey(firstName) : '';
+
+    // A teammate can share the last name, so "Josh Smith" must not match "Will Smith". Comparing first
+    // letters still allows "M. Trout" and "Michael Trout"; a last name alone, on either side, has nothing
+    // to compare. With several teammates a first letter isn't enough: "Josh Smith" isn't "John Smith".
+    const withSameFirst = (teammates: PlayerWithRank[] = []) =>
+      teammates.filter((player) => {
+        const first = nameKey(player.name.first);
+        if (!csvFirst || !first) return true;
+        return teammates.length === 1
+          ? csvFirst[0] === first[0]
+          : csvFirst.startsWith(first) || first.startsWith(csvFirst);
+      });
+
+    // "Garcia Jr." only matches a "Garcia Jr."; a plain "Garcia" also matches one when nobody else fits
+    const sameLast = withSameFirst(byLastAndTeam.get(`${nameKey(last)}|${team}`));
+    if (sameLast.length > 0 || NAME_SUFFIX.test(last)) return sameLast;
+    return withSameFirst(byBaseLastAndTeam.get(`${normalizeName(last)}|${team}`));
+  };
+
+  return ({ name, team: parsedTeam }) => {
+    const team = parsedTeam?.toLowerCase();
+    let players = findByFullName(name, team);
+    if (players.length === 0 && team) players = findByLastName(name, team);
+
+    const label = getTwoWayLabel(name);
+    if (!label) return players;
+    // A batter row never means the pitcher, even when only the pitcher is listed
+    return players.filter((player) => (getTwoWayLabel(player.name.full) ?? label) === label);
+  };
+}
+
 /**
- * Match parsed CSV rows against available players
+ * Match parsed CSV rows against available players. A row that fits several players is left for the user
+ * to choose, never guessed.
  */
 export function matchPlayers(
   parsedRows: ParsedCSVRow[],
   availablePlayers: PlayerWithRank[]
 ): MatchResult[] {
-  // Build lookup maps for efficient matching
-  const byFullName = new Map<string, PlayerWithRank>();
-  // null marks a key two different players share, so the row stays unmatched instead of guessing.
-  const byNormalizedFullName = new Map<string, PlayerWithRank | null>();
-  // Last name + team, keyed with the suffix kept ("garcia jr|wsh") and stripped ("garcia|wsh").
-  const byLastAndTeam = new Map<string, PlayerWithRank | null>();
-  const byBaseLastAndTeam = new Map<string, PlayerWithRank | null>();
-  const addUnique = (map: Map<string, PlayerWithRank | null>, key: string, player: PlayerWithRank) => {
-    map.set(key, map.has(key) ? null : player);
-  };
-
-  for (const player of dedupePlayers(availablePlayers)) {
-    byFullName.set(nameKey(player.name.full), player);
-    addUnique(byNormalizedFullName, normalizeName(player.name.full), player);
-
-    const team = player.editorial_team_abbr.toLowerCase();
-    addUnique(byLastAndTeam, `${nameKey(player.name.last)}|${team}`, player);
-    addUnique(byBaseLastAndTeam, `${normalizeName(player.name.last)}|${team}`, player);
-  }
+  const findCandidates = createCandidateFinder(availablePlayers);
 
   return parsedRows.map((parsed) => {
-    // Try the full name with its suffix first, then without, since a CSV or Yahoo may leave it off
-    const exactMatch =
-      byFullName.get(nameKey(parsed.name)) ?? byNormalizedFullName.get(normalizeName(parsed.name));
-    if (exactMatch) {
-      return { parsed, matched: exactMatch, confidence: 'exact' as const };
+    const candidates = findCandidates(parsed);
+    if (candidates.length === 1) {
+      return { parsed, matched: candidates[0], confidence: 'exact' as const };
     }
-
-    // Try last name + team match if team provided
-    if (parsed.team) {
-      // A one-word name ("Judge") comes back as firstName and is the last name here.
-      const { firstName, lastName } = splitName(parsed.name);
-      const last = lastName || firstName;
-      const team = parsed.team.toLowerCase();
-
-      // "Garcia Jr." only matches a "Garcia Jr."; a plain "Garcia" also matches a lone "Garcia Jr."
-      const teamMatch =
-        byLastAndTeam.get(`${nameKey(last)}|${team}`) ??
-        (NAME_SUFFIX.test(last) ? undefined : byBaseLastAndTeam.get(`${normalizeName(last)}|${team}`));
-      // A teammate can share the last name, so "Josh Smith" must not match "Will Smith". Comparing first
-      // letters still allows "M. Trout" and "Michael Trout"; a last name alone, on either side,
-      // has nothing to compare.
-      const playerFirst = teamMatch?.name.first;
-      const sameInitial =
-        !lastName || !firstName || !playerFirst || nameKey(firstName)[0] === nameKey(playerFirst)[0];
-      if (teamMatch && sameInitial) {
-        return { parsed, matched: teamMatch, confidence: 'exact' as const };
-      }
-    }
-
-    return { parsed, matched: null, confidence: 'none' as const };
+    return {
+      parsed,
+      matched: null,
+      confidence: 'none' as const,
+      ...(candidates.length > 1 && { candidates }),
+    };
   });
 }
 
@@ -345,26 +407,20 @@ export function toStoredPlayers(
 }
 
 /**
- * Filter out players that already exist in the draft list
+ * Mark rows whose player is already in the draft list or in an earlier row, so each is imported once
  */
-export function filterDuplicates(
-  matches: MatchResult[],
-  currentPlayers: StoredDraftPlayer[]
-): {
-  newMatches: MatchResult[];
-  duplicateCount: number;
-} {
+export function markDuplicates(matches: MatchResult[], currentPlayers: StoredDraftPlayer[]): MarkedMatch[] {
   const isCurrent = createPlayerLookup(currentPlayers);
-  const newMatches: MatchResult[] = [];
-  let duplicateCount = 0;
+  const seen = new Set<string>();
 
-  for (const match of matches) {
-    if (match.matched && isCurrent(match.matched)) {
-      duplicateCount++;
-    } else {
-      newMatches.push(match);
-    }
-  }
+  return matches.map((match) => {
+    if (!match.matched) return match;
+    if (isCurrent(match.matched)) return { ...match, duplicate: 'saved' as const };
 
-  return { newMatches, duplicateCount };
+    // matchPlayers takes every match from a list with one entry per player, so the key is enough
+    const key = match.matched.player_key;
+    if (seen.has(key)) return { ...match, duplicate: 'repeat' as const };
+    seen.add(key);
+    return match;
+  });
 }
