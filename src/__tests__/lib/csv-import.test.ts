@@ -135,14 +135,25 @@ describe('csv-import', () => {
         });
       });
 
-      it.each([
-        { content: 'Mike Trout, LAA, OF', team: 'LAA' },
-        { content: 'Mike Trout, OF, LAA', team: 'LAA' },
-        { content: 'Mike Trout, Util, LAA', team: 'LAA' },
-        { content: 'Mike Trout, OF', team: undefined },
-        { content: 'Mike Trout, Los Angeles', team: undefined },
-      ])('takes the name from the first cell of "$content" and never a position as the team', ({ content, team }) => {
-        expect(parseCSV(content, 'single')).toMatchObject({ success: true, rows: [{ name: 'Mike Trout', team }] });
+      describe.each([
+        { quotes: 'with', wrap: (row: string) => `"${row}"` },
+        { quotes: 'without', wrap: (row: string) => row },
+      ])('rows $quotes quotes', ({ wrap }) => {
+        it.each([
+          { row: 'Mike Trout, LAA, OF', name: 'Mike Trout', team: 'LAA' },
+          { row: 'Mike Trout, OF, LAA', name: 'Mike Trout', team: 'LAA' },
+          { row: 'Mike Trout, Util, LAA', name: 'Mike Trout', team: 'LAA' },
+          { row: 'Mike Trout, INF, LAA', name: 'Mike Trout', team: 'LAA' },
+          { row: 'Mike Trout, C/1B, LAA', name: 'Mike Trout', team: 'LAA' },
+          { row: 'Mike Trout, 2024, LAA', name: 'Mike Trout', team: 'LAA' },
+          { row: 'Mike Trout, C', name: 'Mike Trout', team: undefined },
+          { row: 'Mike Trout, Los Angeles', name: 'Mike Trout', team: undefined },
+          { row: 'Luis Garcia, Jr., WSH', name: 'Luis Garcia Jr.', team: 'WSH' },
+          { row: 'Luis Garcia Jr., WSH', name: 'Luis Garcia Jr.', team: 'WSH' },
+          { row: 'Luis Garcia, III', name: 'Luis Garcia III', team: undefined },
+        ])('reads "$row" as $name, $team', ({ row, name, team }) => {
+          expect(parseCSV(wrap(row), 'single')).toMatchObject({ success: true, rows: [{ name, team }] });
+        });
       });
     });
 
@@ -306,6 +317,17 @@ describe('csv-import', () => {
       });
       const [result] = matchPlayers([{ name: 'Luis Garcia Jr.', team: 'WSH', rawRow: [] }], [garcia]);
       expect(result.matched).toBe(garcia);
+    });
+
+    it('matches a suffix written after a comma to the player with that suffix', () => {
+      const garcia = createMockPlayerWithRank({
+        player_key: 'mlb.p.5',
+        name: { full: 'Luis Garcia', first: 'Luis', last: 'Garcia' },
+        editorial_team_abbr: 'HOU',
+      });
+      const parsed = parseCSV('Luis Garcia, Jr., WSH', 'single');
+      const [result] = matchPlayers(parsed.success ? parsed.rows : [], [...mockPlayers, garcia]);
+      expect(result.matched?.name.full).toBe('Luis Garcia Jr.');
     });
 
     describe('when two players on a team share a last name', () => {
