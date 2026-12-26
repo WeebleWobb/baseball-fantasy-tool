@@ -34,7 +34,7 @@ function isFixtureMode() {
 // YAHOO_FIXTURES_SEASON recreates the weeks after January 1, before Yahoo adds the new season
 function newestFixtureSeason() {
   const season = process.env.YAHOO_FIXTURES_SEASON ?? '';
-  return /^\d{4}$/.test(season) ? Number(season) : new Date().getFullYear();
+  return /^20\d{2}$/.test(season) ? Number(season) : new Date().getFullYear();
 }
 
 async function fixtureResponse(path: string) {

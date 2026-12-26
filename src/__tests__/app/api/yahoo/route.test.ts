@@ -192,7 +192,7 @@ describe('Yahoo API Route', () => {
 
   describe('fixture mode', () => {
     const fixtureEnv = (overrides: Record<string, string>) => {
-      jest.replaceProperty(process, 'env', { ...process.env, NODE_ENV: 'development', YAHOO_FIXTURES: '1', ...overrides })
+      jest.replaceProperty(process, 'env', { ...process.env, NODE_ENV: 'development', YAHOO_FIXTURES: '1', YAHOO_FIXTURES_SEASON: '2026', ...overrides })
     }
 
     afterEach(() => {
@@ -251,6 +251,7 @@ describe('Yahoo API Route', () => {
     it.each([
       ['YAHOO_FIXTURES_SEASON', '2025', '2025'],
       ['the current year when YAHOO_FIXTURES_SEASON is not a year', 'soon', String(new Date().getFullYear())],
+      ['the current year when YAHOO_FIXTURES_SEASON is before 2000', '0999', String(new Date().getFullYear())],
     ])('should use %s as the newest season', async (_label, value, season) => {
       fixtureEnv({ YAHOO_FIXTURES_SEASON: value })
 
