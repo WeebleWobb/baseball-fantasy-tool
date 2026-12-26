@@ -332,6 +332,19 @@ describe('ImportSheet', () => {
       await waitFor(() => {
         expect(screen.getByText('Import failed')).toBeInTheDocument();
       });
+
+      await userEvent.click(screen.getByLabelText('Replace existing list'));
+      expect(screen.queryByText('Import failed')).not.toBeInTheDocument();
+    });
+
+    it('keeps a file error when the import mode changes', async () => {
+      render(<ImportSheet {...defaultProps} />);
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await userEvent.upload(fileInput, createMockFile('Name,Team'));
+      expect(await screen.findByText('No player data found in file')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByLabelText('Replace existing list'));
+      expect(screen.getByText('No player data found in file')).toBeInTheDocument();
     });
 
     it('disables import button when no matches', async () => {
@@ -582,6 +595,18 @@ describe('ImportSheet', () => {
         [expect.objectContaining({ player_key: 'mlb.p.1' }), expect.objectContaining({ player_key: 'mlb.p.5' })],
         'append'
       );
+    });
+
+    it('clears an import error when a player is chosen', async () => {
+      const onImport = jest.fn(() => ({ success: false, error: 'Import failed' }));
+      render(<ImportSheet {...props} onImport={onImport} />);
+      await upload('Mike Trout,LAA\nMax Muncy,');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Import 1 Player' }));
+      expect(screen.getByText('Import failed')).toBeInTheDocument();
+
+      await choose('Max Muncy, LAD, 3B');
+      expect(screen.queryByText('Import failed')).not.toBeInTheDocument();
     });
 
     it('imports one player chosen for two rows once', async () => {

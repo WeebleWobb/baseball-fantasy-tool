@@ -145,7 +145,7 @@ export function ImportSheet({
 
   const processFile = React.useCallback(
     (content: string, layout: ImportLayout) => {
-      const parseResult = parseCSV(content, layout);
+      const parseResult = parseCSV(content, layout, availablePlayers);
       return parseResult.success
         ? { error: null, choices: {}, matches: matchPlayers(parseResult.rows, availablePlayers) }
         : { error: parseResult.error, choices: {}, matches: [] };
@@ -180,11 +180,12 @@ export function ImportSheet({
   );
 
   const handleModeChange = React.useCallback((mode: ImportMode) => {
-    setState((prev) => ({ ...prev, mode }));
+    // A failed import may work in the other mode. With no matches, the error is about the file, so it stays.
+    setState((prev) => ({ ...prev, mode, error: prev.matches.length > 0 ? null : prev.error }));
   }, []);
 
   const handleChoose = React.useCallback((index: number, choice: string) => {
-    setState((prev) => ({ ...prev, choices: { ...prev.choices, [index]: choice } }));
+    setState((prev) => ({ ...prev, choices: { ...prev.choices, [index]: choice }, error: null }));
   }, []);
 
   const handleLayoutChange = React.useCallback(

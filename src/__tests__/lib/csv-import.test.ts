@@ -1,6 +1,6 @@
 import {
   validateFile,
-  parseCSV,
+  parseCSV as parseCSVWithPlayers,
   matchPlayers,
   toStoredPlayers,
   markDuplicates,
@@ -8,11 +8,18 @@ import {
   ALLOWED_EXTENSIONS,
   ALLOWED_MIME_TYPES,
   IMPORT_OPTIONS,
+  type ImportLayout,
 } from '@/lib/csv-import';
 import { createMockPlayerWithRank } from '@/__tests__/utils/test-fixtures';
 import { createMockFile } from '@/__tests__/utils/test-helpers';
 import { toStoredPlayer } from '@/types/draft-list';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
+
+// Teams are recognized from the players loaded in the app
+const teamPlayers = ['LAA', 'NYY', 'WSH'].map((team, index) =>
+  createMockPlayerWithRank({ player_key: `469.p.9${index}`, editorial_team_abbr: team })
+);
+const parseCSV = (content: string, layout: ImportLayout) => parseCSVWithPlayers(content, layout, teamPlayers);
 
 describe('csv-import', () => {
   describe('constants', () => {
@@ -147,6 +154,8 @@ describe('csv-import', () => {
           { row: 'Mike Trout, INF, LAA', name: 'Mike Trout', team: 'LAA' },
           { row: 'Mike Trout, C/1B, LAA', name: 'Mike Trout', team: 'LAA' },
           { row: 'Mike Trout, 2024, LAA', name: 'Mike Trout', team: 'LAA' },
+          { row: 'Mike Trout, KEEP, LAA', name: 'Mike Trout', team: 'LAA' },
+          { row: 'Mike Trout, OAK', name: 'Mike Trout', team: 'OAK' },
           { row: 'Mike Trout, C', name: 'Mike Trout', team: undefined },
           { row: 'Mike Trout, Los Angeles', name: 'Mike Trout', team: undefined },
           { row: 'Luis Garcia, Jr., WSH', name: 'Luis Garcia Jr.', team: 'WSH' },
@@ -228,6 +237,9 @@ describe('csv-import', () => {
         { file: 'short first names in their own column', content: 'Trout,Mike,LAA\nJudge,Aaron,NYY', teams: ['LAA', 'NYY'] },
         { file: 'a sparse notes column', content: 'M. Trout,IL,LAA\nA. Judge,,NYY', teams: ['LAA', 'NYY'] },
         { file: 'a league column and a blank team', content: 'M. Trout,LAA,AL\nA. Judge,NYY,AL\nFree Agent,,NL', teams: ['LAA', 'NYY', undefined] },
+        { file: 'a notes column with more values than teams', content: 'M. Trout,KEEP,LAA\nA. Rendon,DROP,LAA\nZ. Neto,HOLD,LAA', teams: ['LAA', 'LAA', 'LAA'] },
+        { file: 'an old team among known ones', content: 'M. Trout,LAA\nB. Rooker,OAK', teams: ['LAA', 'OAK'] },
+        { file: 'only teams nobody plays for', content: 'M. Trout,KEEP\nA. Judge,DROP', teams: [undefined, undefined] },
         { file: 'no teams', content: 'Mike Trout,Los Angeles\nAaron Judge,New York', teams: [undefined, undefined] },
         { file: 'mostly long words', content: 'Mike Trout,Angels\nAaron Judge,Yankees\nJuan Soto,Mets', teams: [undefined, undefined, undefined] },
       ])('reads teams from a file with $file', ({ content, teams }) => {
@@ -404,6 +416,8 @@ describe('csv-import', () => {
 
       it.each([
         ['Josh Ramirez', undefined],
+        ['Josefina Ramirez', undefined],
+        ['J. A. Ramirez', 'mlb.p.2'],
         ['Jose A. Ramirez', 'mlb.p.2'],
       ])('compares the whole first name of %s', (name, expected) => {
         const [result] = matchPlayers([{ name, team: 'CLE', rawRow: [] }], [...mockPlayers, anaRamirez]);
@@ -441,6 +455,7 @@ describe('csv-import', () => {
       const athletic = player(2, 'Max Muncy', 'ATH');
       const batter = player(3, 'Shohei Ohtani (Batter)', 'LAD');
       const pitcher = player(4, 'Shohei Ohtani (Pitcher)', 'LAD');
+      const formerBatter = player(3, 'Shohei Ohtani (Batter)', 'LAA');
       const garcia = player(5, 'Luis Garcia', 'HOU');
       const garciaJr = player(6, 'Luis Garcia Jr.', 'WSH');
       const garciaIII = player(7, 'Luis Garcia III', 'SEA');
@@ -455,6 +470,9 @@ describe('csv-import', () => {
         { name: 'Shohei Ohtani (Batter)', team: 'LAD', pool: [batter, pitcher], expected: batter },
         { name: 'Shohei Ohtani (Pitcher)', team: undefined, pool: [batter, pitcher], expected: pitcher },
         { name: 'Max Muncy (Batter)', team: 'LAD', pool: [dodger, athletic], expected: dodger },
+        // The label counts before the team, which can be out of date
+        { name: 'Shohei Ohtani (Batter)', team: 'LAD', pool: [formerBatter, pitcher], expected: formerBatter },
+        { name: 'S. Ohtani (Batter)', team: 'LAD', pool: [batter, pitcher], expected: batter },
         { name: 'Luis Garcia', team: 'HOU', pool: [garcia, garciaJr], expected: garcia },
         { name: 'Luis Garcia', team: undefined, pool: [garcia, garciaJr], expected: garcia },
         { name: 'Luis Garcia', team: 'SEA', pool: [garciaJr, garciaIII], expected: garciaIII },
