@@ -31,6 +31,12 @@ function isFixtureMode() {
   return process.env.NODE_ENV === 'development' && process.env.YAHOO_FIXTURES === '1';
 }
 
+// YAHOO_FIXTURES_SEASON recreates the weeks after January 1, before Yahoo adds the new season
+function newestFixtureSeason() {
+  const season = process.env.YAHOO_FIXTURES_SEASON ?? '';
+  return /^\d{4}$/.test(season) ? Number(season) : new Date().getFullYear();
+}
+
 async function fixtureResponse(path: string) {
   const simulatedStatus = Number(process.env.YAHOO_FIXTURES_STATUS);
   if (Number.isInteger(simulatedStatus) && simulatedStatus > 0) {
@@ -39,7 +45,7 @@ async function fixtureResponse(path: string) {
 
   // Loaded only in fixture mode so production code paths never import it
   const { getFixtureResponse } = await import('@/lib/dev-fixtures/yahoo-fixtures');
-  const data = getFixtureResponse(path);
+  const data = getFixtureResponse(path, newestFixtureSeason());
 
   return data ? NextResponse.json(data, { headers: NO_STORE_HEADERS }) : errorResponse('yahoo_error', 404);
 }

@@ -30,6 +30,7 @@ jest.mock('next-auth/react', () => ({
 
 jest.mock('@/hooks/use-yahoo-fantasy', () => ({
   useUserInfo: jest.fn(),
+  useCurrentSeason: jest.fn(),
   usePlayerPool: jest.fn(),
 }))
 

@@ -63,37 +63,65 @@ describe('YahooFantasyAPI', () => {
     })
   })
 
+  describe('getCurrentMLBSeason', () => {
+    const currentGame = (season: string, gameKey: string) =>
+      createFetchResponse({ fantasy_content: { game: [{ game_key: gameKey, season }] } })
+
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it.each([
+      ['before Yahoo adds the new season', '2026', '469'],
+      ['after Yahoo adds the new season', '2027', '480'],
+    ])('should use the season Yahoo returns in January, %s', async (_label, season, gameKey) => {
+      jest.useFakeTimers({ now: new Date(2027, 0, 2) })
+      mockFetch.mockResolvedValue(currentGame(season, gameKey))
+
+      await expect(api.getCurrentMLBSeason()).resolves.toBe(Number(season))
+      expect(requestedEndpoints()).toEqual(['/game/mlb'])
+    })
+
+    it('should remember the game key so players load without looking it up again', async () => {
+      mockFetch.mockResolvedValue(currentGame('2026', '469'))
+
+      const season = await api.getCurrentMLBSeason()
+
+      await expect(api.getMLBGameKey(season)).resolves.toBe('469')
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      ['no game', { fantasy_content: { game: [] } }],
+      ['a season that is not a year', { fantasy_content: { game: [{ game_key: '469', season: 'current' }] } }],
+    ])('should reject a response with %s', async (_label, body) => {
+      mockFetch.mockResolvedValue(createFetchResponse(body))
+
+      await expect(api.getCurrentMLBSeason()).rejects.toThrow()
+    })
+  })
+
   describe('getMLBGameKey', () => {
-    beforeEach(() => {
-      mockFetch.mockResolvedValue(createFetchResponse(mockGameResponse))
+    it('should fetch and cache the game key for each season', async () => {
+      mockFetch.mockImplementation(async () => createFetchResponse(mockGameResponse))
+
+      await expect(api.getMLBGameKey(2025)).resolves.toBe('431')
+      await expect(api.getMLBGameKey(2025)).resolves.toBe('431')
+      await api.getMLBGameKey(2024)
+
+      expect(requestedEndpoints()).toEqual([
+        '/games;game_codes=mlb;seasons=2025',
+        '/games;game_codes=mlb;seasons=2024',
+      ])
     })
 
-    it('should fetch and cache game keys for current year', async () => {
-      const gameKey1 = await api.getMLBGameKey()
-      const gameKey2 = await api.getMLBGameKey() // Should use cache
-      
-      expect(gameKey1).toBe('431')
-      expect(gameKey2).toBe('431')
-      expect(mockFetch).toHaveBeenCalledTimes(1) // Cached on second call
-    })
-
-    it('should use current year automatically', async () => {
-      const currentYear = new Date().getFullYear().toString()
-      
-      const gameKey = await api.getMLBGameKey()
-      
-      expect(mockFetch).toHaveBeenCalledWith(proxyUrl(`/games;game_codes=mlb;seasons=${currentYear}`))
-      expect(gameKey).toBe('431')
-    })
-
-    it('should throw error when no games found for current year', async () => {
-      const currentYear = new Date().getFullYear().toString()
+    it('should throw error when Yahoo has no game for the season', async () => {
       // Empty games collection (object with only count)
       mockFetch.mockResolvedValue(
         createFetchResponse({ fantasy_content: { games: { count: 0 } } })
       )
 
-      await expect(api.getMLBGameKey()).rejects.toThrow(`No MLB game found for season ${currentYear}`)
+      await expect(api.getMLBGameKey(2027)).rejects.toThrow('No MLB game found for season 2027')
     })
   })
 
@@ -105,7 +133,7 @@ describe('YahooFantasyAPI', () => {
     })
 
     it('should fetch and transform player data correctly', async () => {
-      const players = await api.getMLBPlayers()
+      const players = await api.getMLBPlayers({ season: 2025 })
 
       expect(players).toHaveLength(2)
       // Check basic player info
@@ -140,7 +168,7 @@ describe('YahooFantasyAPI', () => {
       mockFetch
         .mockResolvedValueOnce(createFetchResponse(mockGameResponse))
         .mockResolvedValueOnce(createFetchResponse(emptyResponse))
-      await freshApi.getMLBPlayers({ playerType: 'ALL_BATTERS' })
+      await freshApi.getMLBPlayers({ season: 2025, playerType: 'ALL_BATTERS' })
       expect(requestedEndpoints().at(-1)).toContain('position=B/stats')
 
       // Reset for pitcher test with fresh API instance
@@ -149,7 +177,7 @@ describe('YahooFantasyAPI', () => {
       mockFetch
         .mockResolvedValueOnce(createFetchResponse(mockGameResponse))
         .mockResolvedValueOnce(createFetchResponse(emptyResponse))
-      await freshApi2.getMLBPlayers({ playerType: 'ALL_PITCHERS' })
+      await freshApi2.getMLBPlayers({ season: 2025, playerType: 'ALL_PITCHERS' })
       expect(requestedEndpoints().at(-1)).toContain('position=P/stats')
     })
 
@@ -159,7 +187,7 @@ describe('YahooFantasyAPI', () => {
       const freshApi = new YahooFantasyAPI()
       mockFetch.mockRejectedValue(new Error('Network Error'))
 
-      await expect(freshApi.getMLBPlayers()).rejects.toMatchObject({ code: 'network_error' })
+      await expect(freshApi.getMLBPlayers({ season: 2025 })).rejects.toMatchObject({ code: 'network_error' })
 
       // Test empty response - should return empty array
       mockFetch.mockReset()
@@ -168,7 +196,7 @@ describe('YahooFantasyAPI', () => {
         .mockResolvedValueOnce(createFetchResponse(mockGameResponse))
         .mockResolvedValueOnce(createFetchResponse(createEmptyPlayersResponse()))
 
-      const playersEmpty = await freshApi2.getMLBPlayers()
+      const playersEmpty = await freshApi2.getMLBPlayers({ season: 2025 })
       expect(playersEmpty).toEqual([])
     })
 
@@ -188,7 +216,7 @@ describe('YahooFantasyAPI', () => {
         .mockResolvedValueOnce(createFetchResponse(mockGameResponse))
         .mockResolvedValueOnce(createFetchResponse(playerWithoutStats))
 
-      const players = await api.getMLBPlayers()
+      const players = await api.getMLBPlayers({ season: 2025 })
       
       expect(players).toHaveLength(1)
       expect(players[0].player_stats?.stats).toEqual([])
@@ -250,7 +278,7 @@ describe('YahooFantasyAPI', () => {
         .mockResolvedValueOnce(createFetchResponse(page(25, 25)))
         .mockResolvedValueOnce(createFetchResponse(page(10, 50)))
 
-      const players = await api.getMLBPlayerPool({ limit: 60 })
+      const players = await api.getMLBPlayerPool({ season: 2025, limit: 60 })
 
       expect(players).toHaveLength(60)
       expect(players[59].name.full).toBe('Player 60')
@@ -267,7 +295,7 @@ describe('YahooFantasyAPI', () => {
         .mockResolvedValueOnce(createFetchResponse(page(25)))
         .mockResolvedValueOnce(createFetchResponse(page(20, 25)))
 
-      const players = await api.getMLBPlayerPool({ limit: 500 })
+      const players = await api.getMLBPlayerPool({ season: 2025, limit: 500 })
 
       expect(players).toHaveLength(45)
       expect(playerEndpoints()).toHaveLength(2)
@@ -279,7 +307,7 @@ describe('YahooFantasyAPI', () => {
         .mockResolvedValueOnce(createFetchResponse(page(25)))
         .mockResolvedValueOnce(createFetchResponse(createEmptyPlayersResponse()))
 
-      const players = await api.getMLBPlayerPool({ limit: 500 })
+      const players = await api.getMLBPlayerPool({ season: 2025, limit: 500 })
 
       expect(players).toHaveLength(25)
       expect(playerEndpoints()).toHaveLength(2)
@@ -290,10 +318,9 @@ describe('YahooFantasyAPI', () => {
         .mockResolvedValueOnce(createFetchResponse(mockGameResponse))
         .mockResolvedValueOnce(createFetchResponse(page(5)))
 
-      await api.getMLBPlayerPool({ playerType: 'ALL_PITCHERS', statType: 'lastweek', seasonYear: 'last', limit: 400 })
+      await api.getMLBPlayerPool({ playerType: 'ALL_PITCHERS', statType: 'lastweek', season: 2025, limit: 400 })
 
-      const lastYear = (new Date().getFullYear() - 1).toString()
-      expect(mockFetch).toHaveBeenCalledWith(proxyUrl(`/games;game_codes=mlb;seasons=${lastYear}`))
+      expect(mockFetch).toHaveBeenCalledWith(proxyUrl('/games;game_codes=mlb;seasons=2025'))
       expect(playerEndpoints()[0]).toMatch(/position=P\/stats;type=lastweek$/)
     })
 
@@ -302,7 +329,7 @@ describe('YahooFantasyAPI', () => {
         .mockResolvedValueOnce(createFetchResponse(mockGameResponse))
         .mockResolvedValueOnce(createFetchResponse({ error: 'yahoo_error' }, 403))
 
-      await expect(api.getMLBPlayerPool({ limit: 500 })).rejects.toMatchObject({
+      await expect(api.getMLBPlayerPool({ season: 2025, limit: 500 })).rejects.toMatchObject({
         name: 'YahooApiError',
         status: 403,
         code: 'yahoo_error',
@@ -326,7 +353,7 @@ describe('YahooFantasyAPI', () => {
           .mockResolvedValueOnce(proxyError(502))
           .mockResolvedValueOnce(createFetchResponse(page(5, 25)))
 
-        const pool = api.getMLBPlayerPool({ limit: 500 })
+        const pool = api.getMLBPlayerPool({ season: 2025, limit: 500 })
         await jest.runAllTimersAsync()
 
         expect(await pool).toHaveLength(30)
@@ -338,7 +365,7 @@ describe('YahooFantasyAPI', () => {
         mockFetch.mockResolvedValueOnce(createFetchResponse(mockGameResponse))
         for (let i = 0; i < 3; i++) mockFetch.mockResolvedValueOnce(proxyError(502))
 
-        const pool = expect(api.getMLBPlayerPool({ limit: 500 })).rejects.toMatchObject({ status: 502 })
+        const pool = expect(api.getMLBPlayerPool({ season: 2025, limit: 500 })).rejects.toMatchObject({ status: 502 })
         await jest.runAllTimersAsync()
         await pool
 

@@ -248,6 +248,18 @@ describe('Yahoo API Route', () => {
       expect(mockFetch).not.toHaveBeenCalled()
     })
 
+    it.each([
+      ['YAHOO_FIXTURES_SEASON', '2025', '2025'],
+      ['the current year when YAHOO_FIXTURES_SEASON is not a year', 'soon', String(new Date().getFullYear())],
+    ])('should use %s as the newest season', async (_label, value, season) => {
+      fixtureEnv({ YAHOO_FIXTURES_SEASON: value })
+
+      await setup('/game/mlb')
+
+      const [data] = mockNextResponseJson.mock.calls[0]
+      expect(data).toMatchObject({ fantasy_content: { game: [{ season }] } })
+    })
+
     it('should ignore a non-numeric YAHOO_FIXTURES_STATUS', async () => {
       fixtureEnv({ YAHOO_FIXTURES_STATUS: 'off' })
 

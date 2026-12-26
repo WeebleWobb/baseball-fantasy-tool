@@ -3,6 +3,7 @@ import { getSession } from 'next-auth/react';
 import type { PlayerFilterType, StatType } from '@/types/hooks';
 import type { YahooPlayerStats } from '@/types/yahoo-fantasy';
 import {
+  currentGameResponseSchema,
   gamesResponseSchema,
   usersResponseSchema,
   playersResponseSchema,
@@ -49,7 +50,7 @@ async function readErrorCode(response: Response): Promise<string> {
 }
 
 export class YahooFantasyAPI {
-  private readonly gameKeys: Map<string, string> = new Map();
+  private readonly gameKeys: Map<number, string> = new Map();
   private sessionRefresh: Promise<unknown> | null = null;
 
   /**
@@ -112,16 +113,23 @@ export class YahooFantasyAPI {
     );
   }
 
-  async getMLBGameKey(seasonYear: 'current' | 'last' = 'current'): Promise<string> {
-    const currentYear = new Date().getFullYear();
-    const targetYear = seasonYear === 'last' ? currentYear - 1 : currentYear;
-    const targetSeason = targetYear.toString();
+  /**
+   * The newest MLB season Yahoo has. Not the calendar year: after January 1,
+   * Yahoo may not have created that year's game yet.
+   */
+  async getCurrentMLBSeason(): Promise<number> {
+    const response = await this.requestWithValidation('/game/mlb', currentGameResponseSchema);
+    const { game_key: gameKey, season } = response.fantasy_content.game[0];
+    this.gameKeys.set(Number(season), gameKey);
+    return Number(season);
+  }
 
-    const cachedKey = this.gameKeys.get(targetSeason);
+  async getMLBGameKey(season: number): Promise<string> {
+    const cachedKey = this.gameKeys.get(season);
     if (cachedKey) return cachedKey;
 
     const response = await this.requestWithValidation(
-      `/games;game_codes=mlb;seasons=${targetSeason}`,
+      `/games;game_codes=mlb;seasons=${season}`,
       gamesResponseSchema
     );
 
@@ -130,11 +138,11 @@ export class YahooFantasyAPI {
     const firstGame = gamesObj['0'];
 
     if (!firstGame || typeof firstGame === 'number') {
-      throw new Error(`No MLB game found for season ${targetSeason}`);
+      throw new Error(`No MLB game found for season ${season}`);
     }
 
     const gameKey = firstGame.game[0].game_key;
-    this.gameKeys.set(targetSeason, gameKey);
+    this.gameKeys.set(season, gameKey);
     return gameKey;
   }
 
@@ -220,10 +228,10 @@ export class YahooFantasyAPI {
     return players;
   }
 
-  async getMLBPlayers(options: { start?: number; count?: number; playerType?: PlayerFilterType; statType?: StatType; seasonYear?: 'current' | 'last' } = {}): Promise<YahooPlayerStats[]> {
-    const { start = 0, count = 25, playerType = 'ALL_BATTERS', statType = 'season', seasonYear = 'current' } = options;
+  async getMLBPlayers(options: { start?: number; count?: number; playerType?: PlayerFilterType; statType?: StatType; season: number }): Promise<YahooPlayerStats[]> {
+    const { start = 0, count = 25, playerType = 'ALL_BATTERS', statType = 'season', season } = options;
 
-    const gameKey = await this.getMLBGameKey(seasonYear);
+    const gameKey = await this.getMLBGameKey(season);
     const positionParam = this.getYahooPositionParameter(playerType);
 
     // Build endpoint - stat type is parameter on /stats subresource
@@ -254,8 +262,8 @@ export class YahooFantasyAPI {
    * Transient failures retry only the failed page, so pages already loaded are
    * kept. React Query doesn't retry the pool on top of this.
    */
-  async getMLBPlayerPool(options: { playerType?: PlayerFilterType; statType?: StatType; seasonYear?: 'current' | 'last'; limit: number }): Promise<YahooPlayerStats[]> {
-    const { playerType = 'ALL_BATTERS', statType = 'season', seasonYear = 'current', limit } = options;
+  async getMLBPlayerPool(options: { playerType?: PlayerFilterType; statType?: StatType; season: number; limit: number }): Promise<YahooPlayerStats[]> {
+    const { playerType = 'ALL_BATTERS', statType = 'season', season, limit } = options;
     const players: YahooPlayerStats[] = [];
 
     while (players.length < limit) {
@@ -265,7 +273,7 @@ export class YahooFantasyAPI {
         count,
         playerType,
         statType,
-        seasonYear
+        season
       });
 
       players.push(...page);

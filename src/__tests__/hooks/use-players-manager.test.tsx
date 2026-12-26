@@ -2,8 +2,8 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReactNode } from 'react'
 import { usePlayersManager } from '@/hooks/use-players-manager'
-import { usePlayerPool } from '@/hooks/use-yahoo-fantasy'
-import { createMockPlayerPoolResult } from '@/__tests__/utils/test-mocks'
+import { useCurrentSeason, usePlayerPool } from '@/hooks/use-yahoo-fantasy'
+import { createMockCurrentSeasonResult, createMockPlayerPoolResult } from '@/__tests__/utils/test-mocks'
 import { getStoredFilter, saveFilter } from '@/lib/filter-state'
 import {
   getStoredSeason,
@@ -21,7 +21,9 @@ jest.mock('@/components/players-table/columns', () => ({
 }))
 
 const mockUsePlayerPool = usePlayerPool as jest.MockedFunction<typeof usePlayerPool>
+const mockUseCurrentSeason = useCurrentSeason as jest.MockedFunction<typeof useCurrentSeason>
 // Fixtures here are partial players; cast once instead of per test
+type SeasonOverrides = Parameters<typeof createMockCurrentSeasonResult>[0]
 type PoolOverrides = Parameters<typeof createMockPlayerPoolResult>[0]
 const mockGetStoredFilter = getStoredFilter as jest.MockedFunction<typeof getStoredFilter>
 const mockSaveFilter = saveFilter as jest.MockedFunction<typeof saveFilter>
@@ -56,6 +58,8 @@ describe('usePlayersManager', () => {
     mockGetStoredSeason.mockReturnValue('current')
     mockGetStoredTimePeriod.mockReturnValue('full')
 
+    mockUseCurrentSeason.mockReturnValue(createMockCurrentSeasonResult())
+
     // Simple default mock
     const mockUsePlayersComprehensive = jest.fn().mockReturnValue(createMockPlayerPoolResult({
       data: [
@@ -71,9 +75,9 @@ describe('usePlayersManager', () => {
     mockUsePlayerPool.mockImplementation(mockUsePlayersComprehensive)
   })
 
-  const setup = () => {
+  const setup = (options?: Parameters<typeof usePlayersManager>[0]) => {
     const wrapper = createWrapper()
-    return renderHook(() => usePlayersManager(), { wrapper })
+    return renderHook(() => usePlayersManager(options), { wrapper })
   }
 
   it('should initialize with default states', () => {
@@ -190,7 +194,7 @@ describe('usePlayersManager', () => {
     })
 
     expect(mockUsePlayerPool).toHaveBeenLastCalledWith(
-      expect.objectContaining({ playerType: 'ALL_PITCHERS', seasonYear: 'current' })
+      expect.objectContaining({ playerType: 'ALL_PITCHERS', season: 2026 })
     )
   })
 
@@ -380,6 +384,90 @@ describe('usePlayersManager', () => {
 
       expect(results).toHaveLength(0)
       expect(result.current.totalMatchingPlayers).toBe(0)
+    })
+  })
+
+  describe('season year', () => {
+    const requestedSeason = () => mockUsePlayerPool.mock.lastCall?.[0].season
+    const seasonIs = (overrides: Record<string, unknown>) =>
+      mockUseCurrentSeason.mockReturnValue(createMockCurrentSeasonResult(overrides as SeasonOverrides))
+    const noPool = () =>
+      mockUsePlayerPool.mockReturnValue(createMockPlayerPoolResult({ data: undefined } as PoolOverrides))
+
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it.each([
+      ['current', 'before', 2026, 2026],
+      ['last', 'before', 2026, 2025],
+      ['current', 'after', 2027, 2027],
+      ['last', 'after', 2027, 2026],
+    ] as const)('should load the %s season in January %s Yahoo adds the new one', (season, _when, newest, expected) => {
+      jest.useFakeTimers({ now: new Date(2027, 0, 2) })
+      mockGetStoredSeason.mockReturnValue(season)
+      seasonIs({ data: newest })
+
+      const { result } = setup()
+
+      expect(requestedSeason()).toBe(expected)
+      expect(result.current.seasonYear).toBe(expected)
+    })
+
+    it('should use a fixed season without asking Yahoo for the current one', () => {
+      mockGetStoredTimePeriod.mockReturnValue('lastweek')
+
+      setup({ fixedSeason: 2024 })
+
+      expect(mockUseCurrentSeason).toHaveBeenLastCalledWith({ enabled: false })
+      expect(mockUsePlayerPool).toHaveBeenLastCalledWith({ playerType: 'ALL_BATTERS', statType: 'season', season: 2024 })
+    })
+
+    it('should report loading until the season is known', () => {
+      seasonIs({ data: undefined, isLoading: true, isFetching: true })
+      noPool()
+
+      const { result } = setup()
+
+      expect(requestedSeason()).toBeUndefined()
+      expect(result.current.seasonYear).toBeUndefined()
+      expect(result.current.isLoading).toBe(true)
+    })
+
+    it('should show a season error and retry the season request', () => {
+      const error = new Error('Forbidden')
+      const refetch = jest.fn()
+      seasonIs({ data: undefined, error, refetch })
+      noPool()
+
+      const { result } = setup()
+
+      expect(result.current.error).toBe(error)
+
+      act(() => {
+        result.current.refetch()
+      })
+
+      expect(refetch).toHaveBeenCalled()
+    })
+
+    it('should report being offline when the season request is paused', () => {
+      seasonIs({ data: undefined, isPaused: true })
+      noPool()
+
+      const { result } = setup()
+
+      expect(result.current.isOffline).toBe(true)
+      expect(result.current.error).toBeNull()
+    })
+
+    it('should keep showing players when refreshing the season fails', () => {
+      seasonIs({ data: 2026, error: new Error('Too many requests') })
+
+      const { result } = setup()
+
+      expect(result.current.error).toBeNull()
+      expect(result.current.filteredPlayers.length).toBeGreaterThan(0)
     })
   })
 
