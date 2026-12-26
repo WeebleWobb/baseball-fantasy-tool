@@ -1,10 +1,49 @@
 'use client';
 
 import { useState, useCallback, useMemo, useEffect } from 'react';
-import type { PlayerWithRank } from '@/types/yahoo-fantasy';
+import type { PlayerWithRank, YahooPlayerStats } from '@/types/yahoo-fantasy';
 import type { StoredDraftPlayer } from '@/types/draft-list';
 import { toStoredPlayer } from '@/types/draft-list';
 import { getStoredDraftList, saveDraftList } from '@/lib/draft-list-storage';
+import { createPlayerFinder, createPlayerLookup } from '@/lib/player-identity';
+
+/**
+ * Update saved players with Yahoo's current key, name, team and position. Order and rank stay the same,
+ * players Yahoo's list doesn't have are kept as they are, and the same array comes back if nothing changed.
+ */
+function refreshSavedPlayers(saved: StoredDraftPlayer[], yahooPlayers: YahooPlayerStats[]): StoredDraftPlayer[] {
+  const findYahooPlayer = createPlayerFinder(yahooPlayers);
+  const usedKeys = new Set(saved.map((player) => player.player_key));
+  let changed = false;
+
+  const refreshed = saved.map((player) => {
+    const current = findYahooPlayer(player);
+    if (!current) return player;
+
+    // An older list can hold one player under two seasons' keys. Keys must stay unique, so the older entry keeps its own.
+    const player_key = usedKeys.has(current.player_key) ? player.player_key : current.player_key;
+    const updated: StoredDraftPlayer = {
+      ...player,
+      player_key,
+      name: current.name.full || player.name,
+      team: current.editorial_team_abbr || player.team,
+      position: current.display_position || player.position,
+    };
+    if (
+      updated.player_key === player.player_key &&
+      updated.name === player.name &&
+      updated.team === player.team &&
+      updated.position === player.position
+    ) {
+      return player;
+    }
+    usedKeys.add(player_key);
+    changed = true;
+    return updated;
+  });
+
+  return changed ? refreshed : saved;
+}
 
 export function useDraftList() {
   const [draftList, setDraftList] = useState<StoredDraftPlayer[]>([]);
@@ -16,22 +55,22 @@ export function useDraftList() {
     setIsInitialized(true);
   }, []);
 
-  // Set of drafted player keys for O(1) lookup
-  const draftedKeys = useMemo(
-    () => new Set(draftList.map((p) => p.player_key)),
-    [draftList]
-  );
-
   // Add a player to the draft list
   const addPlayer = useCallback((player: PlayerWithRank) => {
     setDraftList((prev) => {
-      if (prev.some((p) => p.player_key === player.player_key)) {
+      if (createPlayerLookup(prev)(player)) {
         return prev; // Already in list
       }
       const updated = [...prev, toStoredPlayer(player)];
       saveDraftList(updated);
       return updated;
     });
+  }, []);
+
+  // Bring saved players up to date with Yahoo's list. This runs on its own when the list loads, so it
+  // doesn't save: that could overwrite edits made in another tab. The next edit saves the new details.
+  const refreshPlayers = useCallback((yahooPlayers: YahooPlayerStats[]) => {
+    setDraftList((prev) => refreshSavedPlayers(prev, yahooPlayers));
   }, []);
 
   // Remove a player from the draft list
@@ -82,10 +121,7 @@ export function useDraftList() {
   );
 
   // Check if a player is in the draft list
-  const isPlayerDrafted = useCallback(
-    (playerKey: string) => draftedKeys.has(playerKey),
-    [draftedKeys]
-  );
+  const isPlayerDrafted = useMemo(() => createPlayerLookup(draftList), [draftList]);
 
   // Clear the entire draft list
   const clearAll = useCallback(() => {
@@ -107,8 +143,8 @@ export function useDraftList() {
             updated = players;
           } else {
             // Append: filter out duplicates
-            const existingKeys = new Set(prev.map((p) => p.player_key));
-            const newPlayers = players.filter((p) => !existingKeys.has(p.player_key));
+            const isExisting = createPlayerLookup(prev);
+            const newPlayers = players.filter((p) => !isExisting(p));
             updated = [...prev, ...newPlayers];
           }
 
@@ -132,10 +168,10 @@ export function useDraftList() {
 
   return {
     draftList,
-    draftedKeys,
     draftListCount: draftList.length,
     isInitialized,
     addPlayer,
+    refreshPlayers,
     removePlayer,
     movePlayer,
     reorderPlayer,

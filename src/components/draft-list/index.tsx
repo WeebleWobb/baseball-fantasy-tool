@@ -29,8 +29,9 @@ export function DraftListBuilder({
 }: DraftListBuilderProps) {
   const {
     draftList,
-    draftedKeys,
+    isInitialized,
     addPlayer,
+    refreshPlayers,
     removePlayer,
     movePlayer,
     reorderPlayer,
@@ -53,6 +54,12 @@ export function DraftListBuilder({
 
   const batters = batterPool.data;
   const pitchers = pitcherPool.data;
+
+  // Saved players keep the details they were saved with, so update them when Yahoo's lists load
+  React.useEffect(() => {
+    if (!isInitialized || (!batters && !pitchers)) return;
+    refreshPlayers([...(batters ?? []), ...(pitchers ?? [])]);
+  }, [isInitialized, batters, pitchers, refreshPlayers]);
 
   // Matching needs both pools. A pool that has data stays usable even if a refetch fails.
   const missingPools = [batterPool, pitcherPool].filter((pool) => !pool.data);
@@ -123,7 +130,7 @@ export function DraftListBuilder({
         open={importSheetOpen}
         onOpenChange={onImportSheetOpenChange}
         availablePlayers={availablePlayers}
-        existingPlayerKeys={draftedKeys}
+        currentPlayers={draftList}
         onImport={importPlayers}
         poolStatus={poolStatus}
         onRetryPools={handleRetryPools}

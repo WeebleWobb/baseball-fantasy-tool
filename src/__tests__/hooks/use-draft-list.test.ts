@@ -1,6 +1,7 @@
 import { renderHook, act } from '@testing-library/react';
 import { useDraftList } from '@/hooks/use-draft-list';
 import * as storage from '@/lib/draft-list-storage';
+import { toStoredPlayer, type StoredDraftPlayer } from '@/types/draft-list';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 
 jest.mock('@/lib/draft-list-storage');
@@ -315,13 +316,13 @@ describe('useDraftList', () => {
         result.current.addPlayer(mockPlayer1);
       });
 
-      expect(result.current.isPlayerDrafted('431.p.8967')).toBe(true);
+      expect(result.current.isPlayerDrafted(mockPlayer1)).toBe(true);
     });
 
     it('should return false for non-drafted player', () => {
       const { result } = renderHook(() => useDraftList());
 
-      expect(result.current.isPlayerDrafted('431.p.8967')).toBe(false);
+      expect(result.current.isPlayerDrafted(mockPlayer1)).toBe(false);
     });
 
     it('should update after player is removed', () => {
@@ -331,13 +332,13 @@ describe('useDraftList', () => {
         result.current.addPlayer(mockPlayer1);
       });
 
-      expect(result.current.isPlayerDrafted('431.p.8967')).toBe(true);
+      expect(result.current.isPlayerDrafted(mockPlayer1)).toBe(true);
 
       act(() => {
         result.current.removePlayer('431.p.8967');
       });
 
-      expect(result.current.isPlayerDrafted('431.p.8967')).toBe(false);
+      expect(result.current.isPlayerDrafted(mockPlayer1)).toBe(false);
     });
   });
 
@@ -359,18 +360,114 @@ describe('useDraftList', () => {
     });
   });
 
-  describe('draftedKeys', () => {
-    it('should return Set of drafted player keys', () => {
+  describe("list saved under last season's key", () => {
+    const savedPlayer = { player_key: '422.p.8967', name: 'Mike Trout', team: 'LAA', position: 'OF', originalRank: 1 };
+
+    beforeEach(() => {
+      mockStorage.getStoredDraftList.mockReturnValue([savedPlayer]);
+    });
+
+    it('should count the player as drafted', () => {
+      const { result } = renderHook(() => useDraftList());
+
+      expect(result.current.isPlayerDrafted(mockPlayer1)).toBe(true);
+      expect(result.current.isPlayerDrafted(mockPlayer2)).toBe(false);
+    });
+
+    it('should not add the player again', () => {
       const { result } = renderHook(() => useDraftList());
 
       act(() => {
         result.current.addPlayer(mockPlayer1);
-        result.current.addPlayer(mockPlayer2);
       });
 
-      expect(result.current.draftedKeys.has('431.p.8967')).toBe(true);
-      expect(result.current.draftedKeys.has('431.p.9988')).toBe(true);
-      expect(result.current.draftedKeys.has('431.p.1234')).toBe(false);
+      expect(result.current.draftList).toEqual([savedPlayer]);
+    });
+
+    it('should append only the players not on the list', () => {
+      const { result } = renderHook(() => useDraftList());
+
+      act(() => {
+        result.current.importPlayers([toStoredPlayer(mockPlayer1), toStoredPlayer(mockPlayer2)], 'append');
+      });
+
+      expect(result.current.draftList).toEqual([savedPlayer, toStoredPlayer(mockPlayer2)]);
+    });
+  });
+
+  describe('refreshPlayers', () => {
+    const savedTrout = { player_key: '422.p.8967', name: 'Mike Trout', team: 'SEA', position: 'CF', originalRank: 7 };
+    const savedOutsidePool = { player_key: '422.p.1', name: 'Deep Bench', team: 'ORC', position: 'OF', originalRank: 9 };
+
+    const refresh = (saved: StoredDraftPlayer[], yahooPlayers: PlayerWithRank[]) => {
+      mockStorage.getStoredDraftList.mockReturnValue(saved);
+      const { result } = renderHook(() => useDraftList());
+      act(() => {
+        result.current.refreshPlayers(yahooPlayers);
+      });
+      return result.current.draftList;
+    };
+
+    it('should update key, team and position, and keep order, rank and players Yahoo does not list', () => {
+      expect(refresh([savedOutsidePool, savedTrout], [mockPlayer2, mockPlayer1])).toEqual([
+        savedOutsidePool,
+        { player_key: '431.p.8967', name: 'Mike Trout', team: 'LAA', position: 'OF', originalRank: 7 },
+      ]);
+    });
+
+    it('should update a player traded during the season', () => {
+      const [trout] = refresh([{ ...savedTrout, player_key: '431.p.8967' }], [mockPlayer1]);
+
+      expect(trout).toMatchObject({ player_key: '431.p.8967', team: 'LAA', position: 'OF' });
+    });
+
+    it('should update a respelled name, so the player is still recognized next season', () => {
+      const [trout] = refresh([{ ...savedTrout, player_key: '431.p.8967', name: 'Michael Trout' }], [mockPlayer1]);
+
+      expect(trout.name).toBe('Mike Trout');
+    });
+
+    it('should keep the same list when nothing changed', () => {
+      const saved = [toStoredPlayer(mockPlayer1), savedOutsidePool];
+
+      expect(refresh(saved, [mockPlayer1, mockPlayer2])).toBe(saved);
+    });
+
+    it('should save the new details with the next edit, not on its own', () => {
+      mockStorage.getStoredDraftList.mockReturnValue([savedTrout]);
+      const { result } = renderHook(() => useDraftList());
+
+      act(() => {
+        result.current.refreshPlayers([mockPlayer1]);
+      });
+      expect(mockStorage.saveDraftList).not.toHaveBeenCalled();
+
+      act(() => {
+        result.current.addPlayer(mockPlayer2);
+      });
+      expect(mockStorage.saveDraftList).toHaveBeenLastCalledWith([
+        expect.objectContaining({ player_key: '431.p.8967', team: 'LAA' }),
+        toStoredPlayer(mockPlayer2),
+      ]);
+    });
+
+    it('should keep saved details that Yahoo sends blank', () => {
+      const [trout] = refresh([savedTrout], [{ ...mockPlayer1, editorial_team_abbr: '', display_position: '' }]);
+
+      expect(trout).toEqual({ ...savedTrout, player_key: '431.p.8967' });
+    });
+
+    it.each([
+      ['beside the current one', '431.p.8967', '422.p.8967'],
+      ['twice', '422.p.8967', '412.p.8967'],
+    ])('should update both entries but keep keys unique when a player was saved under an old key %s', (_case, firstKey, secondKey) => {
+      const saved = [{ ...savedTrout, player_key: firstKey }, { ...savedTrout, player_key: secondKey }];
+
+      const current = { name: 'Mike Trout', team: 'LAA', position: 'OF', originalRank: 7 };
+      expect(refresh(saved, [mockPlayer1])).toEqual([
+        { player_key: '431.p.8967', ...current },
+        { player_key: secondKey, ...current },
+      ]);
     });
   });
 });

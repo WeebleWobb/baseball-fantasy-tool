@@ -1,6 +1,7 @@
 import { useSession, signIn, signOut } from 'next-auth/react'
 import { useUserInfo, usePlayerPool } from '@/hooks/use-yahoo-fantasy'
 import { useDraftList } from '@/hooks/use-draft-list'
+import { createPlayerLookup } from '@/lib/player-identity'
 import { usePlayersManager } from '@/hooks/use-players-manager'
 import { useInfiniteScroll } from '@/hooks/use-infinite-scroll'
 import { mockUserInfo, mockPlayersWithRank } from './test-fixtures'
@@ -169,9 +170,9 @@ export const setupDraftListMock = (
   draftList: StoredDraftPlayer[] = [],
   overrides: Partial<ReturnType<typeof useDraftList>> = {}
 ) => {
-  const draftedKeys = new Set(draftList.map(p => p.player_key))
   const mockFns = {
     addPlayer: jest.fn(),
+    refreshPlayers: jest.fn(),
     removePlayer: jest.fn(),
     movePlayer: jest.fn(),
     reorderPlayer: jest.fn(),
@@ -181,10 +182,9 @@ export const setupDraftListMock = (
 
   mockUseDraftList.mockReturnValue({
     draftList,
-    draftedKeys,
     draftListCount: draftList.length,
     isInitialized: true,
-    isPlayerDrafted: (key: string) => draftedKeys.has(key),
+    isPlayerDrafted: createPlayerLookup(draftList),
     ...mockFns,
     ...overrides,
   })

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { ImportSheet } from '@/components/draft-list/import-sheet';
 import { createMockPlayerWithRank } from '@/__tests__/utils/test-fixtures';
 import { createMockFile } from '@/__tests__/utils/test-helpers';
+import { toStoredPlayer } from '@/types/draft-list';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 
 const mockPlayers: PlayerWithRank[] = [
@@ -24,12 +25,14 @@ const mockPlayers: PlayerWithRank[] = [
   }),
 ];
 
+const [savedTrout, savedJudge, savedOhtani] = mockPlayers.map(toStoredPlayer);
+
 describe('ImportSheet', () => {
   const defaultProps = {
     open: true,
     onOpenChange: jest.fn(),
     availablePlayers: mockPlayers,
-    existingPlayerKeys: new Set<string>(),
+    currentPlayers: [],
     onImport: jest.fn(() => ({ success: true })),
   };
 
@@ -177,8 +180,7 @@ describe('ImportSheet', () => {
 
   describe('import mode', () => {
     it('filters duplicates in append mode', async () => {
-      const existingKeys = new Set(['mlb.p.1']);
-      render(<ImportSheet {...defaultProps} existingPlayerKeys={existingKeys} />);
+      render(<ImportSheet {...defaultProps} currentPlayers={[savedTrout]} />);
 
       const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
       const file = createMockFile('Mike Trout,LAA\nAaron Judge,NYY');
@@ -191,9 +193,18 @@ describe('ImportSheet', () => {
       });
     });
 
+    it("counts a player saved under last season's key as already in the list", async () => {
+      render(<ImportSheet {...defaultProps} currentPlayers={[{ ...savedTrout, player_key: '458.p.1' }]} />);
+
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await userEvent.upload(fileInput, createMockFile('Mike Trout,LAA\nAaron Judge,NYY'));
+
+      expect(await screen.findByText(/1 of 2 players matched/)).toBeInTheDocument();
+      expect(screen.getByText(/1 already in list/)).toBeInTheDocument();
+    });
+
     it('includes all players in replace mode', async () => {
-      const existingKeys = new Set(['mlb.p.1']);
-      render(<ImportSheet {...defaultProps} existingPlayerKeys={existingKeys} />);
+      render(<ImportSheet {...defaultProps} currentPlayers={[savedTrout]} />);
 
       // Switch to replace mode
       await userEvent.click(screen.getByLabelText('Replace existing list'));
@@ -210,8 +221,7 @@ describe('ImportSheet', () => {
     });
 
     it('re-processes file when mode changes', async () => {
-      const existingKeys = new Set(['mlb.p.1']);
-      render(<ImportSheet {...defaultProps} existingPlayerKeys={existingKeys} />);
+      render(<ImportSheet {...defaultProps} currentPlayers={[savedTrout]} />);
 
       const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
       const file = createMockFile('Mike Trout,LAA\nAaron Judge,NYY');
@@ -412,10 +422,10 @@ describe('ImportSheet', () => {
     };
 
     it.each([
-      ['1 player', ['mlb.p.1', 'mlb.p.2']],
-      ['2 players', ['mlb.p.1', 'mlb.p.2', 'mlb.p.3']],
-    ])('warns that replacing removes %s', async (count, keys) => {
-      render(<ImportSheet {...defaultProps} existingPlayerKeys={new Set(keys)} />);
+      ['1 player', [savedTrout, savedJudge]],
+      ['2 players', [savedTrout, savedJudge, savedOhtani]],
+    ])('warns that replacing removes %s', async (count, currentPlayers) => {
+      render(<ImportSheet {...defaultProps} currentPlayers={currentPlayers} />);
       await userEvent.click(screen.getByLabelText('Replace existing list'));
 
       await uploadTrout();
@@ -425,8 +435,11 @@ describe('ImportSheet', () => {
       );
     });
 
-    it('does not warn when replacing keeps every player', async () => {
-      render(<ImportSheet {...defaultProps} existingPlayerKeys={new Set(['mlb.p.1'])} />);
+    it.each([
+      ['', savedTrout],
+      [" saved under last season's key", { ...savedTrout, player_key: '458.p.1' }],
+    ])('does not warn when replacing keeps every player%s', async (_case, currentPlayer) => {
+      render(<ImportSheet {...defaultProps} currentPlayers={[currentPlayer]} />);
       await userEvent.click(screen.getByLabelText('Replace existing list'));
 
       await uploadTrout();
@@ -435,7 +448,7 @@ describe('ImportSheet', () => {
     });
 
     it('does not warn when appending', async () => {
-      render(<ImportSheet {...defaultProps} existingPlayerKeys={new Set(['mlb.p.2'])} />);
+      render(<ImportSheet {...defaultProps} currentPlayers={[savedJudge]} />);
 
       await uploadTrout();
 

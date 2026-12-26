@@ -33,6 +33,7 @@ import {
   type MatchResult,
   type ImportLayout,
 } from '@/lib/csv-import';
+import { createPlayerLookup } from '@/lib/player-identity';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 import type { StoredDraftPlayer } from '@/types/draft-list';
 
@@ -45,7 +46,7 @@ interface ImportSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   availablePlayers: PlayerWithRank[];
-  existingPlayerKeys: Set<string>;
+  currentPlayers: StoredDraftPlayer[];
   onImport: (
     players: StoredDraftPlayer[],
     mode: ImportMode
@@ -80,7 +81,7 @@ export function ImportSheet({
   open,
   onOpenChange,
   availablePlayers,
-  existingPlayerKeys,
+  currentPlayers,
   onImport,
   poolStatus = 'ready',
   onRetryPools,
@@ -105,7 +106,7 @@ export function ImportSheet({
       }
 
       const matches = matchPlayers(parseResult.rows, availablePlayers);
-      const { newMatches, duplicateCount } = filterDuplicates(matches, existingPlayerKeys);
+      const { newMatches, duplicateCount } = filterDuplicates(matches, currentPlayers);
 
       return {
         error: null,
@@ -113,7 +114,7 @@ export function ImportSheet({
         duplicateCount: mode === 'append' ? duplicateCount : 0,
       };
     },
-    [availablePlayers, existingPlayerKeys]
+    [availablePlayers, currentPlayers]
   );
 
   const handleFileSelect = React.useCallback(
@@ -223,10 +224,10 @@ export function ImportSheet({
     state.matches.every(({ parsed }) => parsed.rawRow.length === 1 && parsed.rawRow[0].includes(','));
 
   // Replace drops every current player the file doesn't match
-  const matchedKeys = new Set(state.matches.map((m) => m.matched?.player_key));
+  const isMatched = createPlayerLookup(state.matches.flatMap((m) => m.matched ?? []));
   const removedCount =
     state.mode === 'replace' && matchedCount > 0
-      ? [...existingPlayerKeys].filter((key) => !matchedKeys.has(key)).length
+      ? currentPlayers.filter((player) => !isMatched(player)).length
       : 0;
 
   return (

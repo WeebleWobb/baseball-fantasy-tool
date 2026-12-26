@@ -5,6 +5,7 @@
 
 import Papa from 'papaparse';
 import { NAME_SUFFIX, cleanName, normalizeName, splitName, stripDiacritics } from './name-utils';
+import { createPlayerLookup, getSeasonlessKey } from './player-identity';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 import type { StoredDraftPlayer } from '@/types/draft-list';
 
@@ -15,16 +16,10 @@ function nameKey(name: string): string {
 
 /**
  * Keep one entry per player, the later one. A player can be listed twice: in both pools, or saved
- * under last season's key. The key is the id without the season ("458.p.1" -> "1") plus the name,
- * because Yahoo's docs don't confirm that ids stay the same across seasons.
+ * under last season's key.
  */
 function dedupePlayers(players: PlayerWithRank[]): PlayerWithRank[] {
-  const byPlayer = new Map<string, PlayerWithRank>();
-  for (const player of players) {
-    const id = player.player_key.split('.p.').pop();
-    byPlayer.set(`${id}|${normalizeName(player.name.full)}`, player);
-  }
-  return [...byPlayer.values()];
+  return [...new Map(players.map((player) => [getSeasonlessKey(player), player])).values()];
 }
 
 // File validation constants
@@ -354,16 +349,17 @@ export function toStoredPlayers(
  */
 export function filterDuplicates(
   matches: MatchResult[],
-  existingPlayerKeys: Set<string>
+  currentPlayers: StoredDraftPlayer[]
 ): {
   newMatches: MatchResult[];
   duplicateCount: number;
 } {
+  const isCurrent = createPlayerLookup(currentPlayers);
   const newMatches: MatchResult[] = [];
   let duplicateCount = 0;
 
   for (const match of matches) {
-    if (match.matched && existingPlayerKeys.has(match.matched.player_key)) {
+    if (match.matched && isCurrent(match.matched)) {
       duplicateCount++;
     } else {
       newMatches.push(match);

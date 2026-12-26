@@ -31,7 +31,7 @@ import { FILTER_LABELS } from '@/lib/constants';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 
 interface AvailablePlayersPanelProps {
-  isPlayerDrafted: (playerKey: string) => boolean;
+  isPlayerDrafted: (player: PlayerWithRank) => boolean;
   draftedCount: number;
   onAddPlayer: (player: PlayerWithRank) => void;
 }
@@ -66,7 +66,7 @@ export function AvailablePlayersPanel({
 
   const displayedPlayers = React.useMemo(() => {
     if (showDrafted) return filteredPlayers;
-    return filteredPlayers.filter((player) => !isPlayerDrafted(player.player_key));
+    return filteredPlayers.filter((player) => !isPlayerDrafted(player));
   }, [filteredPlayers, showDrafted, isPlayerDrafted]);
 
   const getDescription = () => {
@@ -131,7 +131,7 @@ export function AvailablePlayersPanel({
         id: 'actions',
         header: '',
         cell: ({ row }) => {
-          const isDrafted = isPlayerDrafted(row.original.player_key);
+          const isDrafted = isPlayerDrafted(row.original);
           return (
             <div className="flex items-center gap-1 justify-end">
               {isDrafted && <Badge className="bg-green-100 text-green-800">Drafted</Badge>}
