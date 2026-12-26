@@ -167,17 +167,20 @@ function isHeaderRow(row: string[]): boolean {
 /**
  * Parse a single-column row like "First Last, Team". Quoted rows arrive as one cell and unquoted ones
  * as several, so both are split on commas and read the same way: the name comes first, and the team is
- * the first later part that is a known team, or else can be one. Any other columns are ignored.
+ * the first later part that is a known team, or else can be one. A team in the name's own cell comes
+ * before other columns, which are otherwise ignored.
  */
 function parseSingleColumnRow(row: string[], knownTeams: Set<string>): { name: string; team?: string } {
-  const [first, ...rest] = row.flatMap((cell) => cell.split(',')).map((part) => part.trim());
+  const parts = row.flatMap((cell) => cell.split(',')).map((part) => part.trim());
 
   // "Luis Garcia, Jr., WSH": the suffix belongs to the name
-  const hasSuffix = rest.length > 0 && NAME_SUFFIX.test(` ${rest[0]}`);
-  const name = hasSuffix ? `${first} ${rest[0]}` : first;
+  const nameLength = parts.length > 1 && NAME_SUFFIX.test(` ${parts[1]}`) ? 2 : 1;
+  const name = parts.slice(0, nameLength).join(' ');
 
-  const parts = rest.slice(hasSuffix ? 1 : 0);
-  const team = parts.find((part) => knownTeams.has(part.toLowerCase())) ?? parts.find(canBeTeam);
+  const findTeam = (values: string[]) =>
+    values.find((value) => knownTeams.has(value.toLowerCase())) ?? values.find(canBeTeam);
+  const nameCellLength = row[0].split(',').length;
+  const team = findTeam(parts.slice(nameLength, nameCellLength)) ?? findTeam(parts.slice(nameLength));
   return { name, team };
 }
 
@@ -329,14 +332,14 @@ function createCandidateFinder(availablePlayers: PlayerWithRank[]): (parsed: Par
   }
 
   // A batter row never means the pitcher, even when only the pitcher is listed
-  const find = (map: Map<string, PlayerWithRank[]>, key: string, label: string | undefined) =>
-    (map.get(key) ?? []).filter((player) => !label || (getTwoWayLabel(player.name.full) ?? label) === label);
+  const withLabel = (players: PlayerWithRank[] = [], label: string | undefined) =>
+    players.filter((player) => !label || (getTwoWayLabel(player.name.full) ?? label) === label);
 
   const findByFullName = (name: string, team: string | undefined): PlayerWithRank[] => {
     const label = getTwoWayLabel(name);
     const onTeam = (player: PlayerWithRank) => player.editorial_team_abbr.toLowerCase() === team;
-    const sameName = find(byFullName, nameKey(name), label);
-    const sameBaseName = find(byBaseFullName, normalizeName(name), label);
+    const sameName = withLabel(byFullName.get(nameKey(name)), label);
+    const sameBaseName = withLabel(byBaseFullName.get(normalizeName(name)), label);
 
     // A CSV or Yahoo may leave the suffix off, but "Garcia III" can't be one of several other Garcias
     if (sameName.length === 0) {
@@ -362,17 +365,20 @@ function createCandidateFinder(availablePlayers: PlayerWithRank[]): (parsed: Par
     // A teammate can share the last name, so "Josh Smith" must not match "Will Smith". Comparing first
     // letters still allows "M. Trout" and "Michael Trout"; a last name alone, on either side, has nothing
     // to compare. With several teammates a first letter isn't enough: "Josh Smith" isn't "John Smith".
-    const withSameFirst = (teammates: PlayerWithRank[]) =>
-      teammates.filter((player) => {
+    // Both entries of a two-way player count as teammates, so the label is applied last.
+    const findTeammates = (teammates: PlayerWithRank[] = []) => {
+      const sameFirst = teammates.filter((player) => {
         const first = nameKey(player.name.first);
         if (!csvFirst || !first) return true;
         return teammates.length === 1 ? csvFirst[0] === first[0] : isSameFirstName(csvFirst, first);
       });
+      return withLabel(sameFirst, label);
+    };
 
     // "Garcia Jr." only matches a "Garcia Jr."; a plain "Garcia" also matches one when nobody else fits
-    const sameLast = withSameFirst(find(byLastAndTeam, `${nameKey(last)}|${team}`, label));
+    const sameLast = findTeammates(byLastAndTeam.get(`${nameKey(last)}|${team}`));
     if (sameLast.length > 0 || NAME_SUFFIX.test(last)) return sameLast;
-    return withSameFirst(find(byBaseLastAndTeam, `${normalizeName(last)}|${team}`, label));
+    return findTeammates(byBaseLastAndTeam.get(`${normalizeName(last)}|${team}`));
   };
 
   return ({ name, team: parsedTeam }) => {

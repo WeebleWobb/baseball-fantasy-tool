@@ -136,6 +136,15 @@ describe('csv-import', () => {
         });
       });
 
+      it.each([
+        { content: '"Mike Trout, OAK",LAA', name: 'Mike Trout', team: 'OAK' },
+        { content: '"Mike Trout, KEEP, LAA",NYY', name: 'Mike Trout', team: 'LAA' },
+        { content: '"Mike Trout, 2024",LAA', name: 'Mike Trout', team: 'LAA' },
+        { content: '"Luis Garcia, Jr",WSH', name: 'Luis Garcia Jr', team: 'WSH' },
+      ])('uses the team beside the name before other columns: $content', ({ content, name, team }) => {
+        expect(parseCSV(content, 'single')).toMatchObject({ success: true, rows: [{ name, team }] });
+      });
+
       it.each(['"Name, Team"', 'Name, Team', '"Player, Pos"'])('skips the header row %s', (header) => {
         expect(parseCSV(`${header}\n"Mike Trout, LAA"`, 'single')).toMatchObject({
           success: true,
@@ -498,6 +507,13 @@ describe('csv-import', () => {
           expect(result.matched).toBeNull();
           expect(result.candidates).toHaveLength(2);
           expect(result.candidates).toEqual(expect.arrayContaining(pool));
+        }
+      });
+
+      it('does not match a labeled row with another first name', () => {
+        for (const result of matchInBothOrders('Sam Ohtani (Batter)', 'LAD', [batter, pitcher])) {
+          expect(result.matched).toBeNull();
+          expect(result.candidates).toBeUndefined();
         }
       });
 
