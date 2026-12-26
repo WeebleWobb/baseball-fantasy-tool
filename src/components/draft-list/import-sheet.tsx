@@ -215,6 +215,13 @@ export function ImportSheet({
   const unmatchedCount = state.matches.filter((m) => m.matched === null).length;
   const totalCount = state.matches.length + state.duplicateCount;
 
+  // A one-column file read as two columns puts the team in the name, so nobody matches
+  const suggestSingleColumn =
+    state.layout !== 'single' &&
+    unmatchedCount > 0 &&
+    unmatchedCount === totalCount &&
+    state.matches.every(({ parsed }) => parsed.rawRow.length === 1 && parsed.rawRow[0].includes(','));
+
   // Replace drops every current player the file doesn't match
   const matchedKeys = new Set(state.matches.map((m) => m.matched?.player_key));
   const removedCount =
@@ -413,7 +420,14 @@ export function ImportSheet({
                 </Table>
               </div>
 
-              {unmatchedCount > 0 && (
+              {suggestSingleColumn && (
+                <p role="status" className="mt-3 flex items-center gap-2 text-sm text-amber-600">
+                  <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+                  No players matched. If your rows look like &quot;Mike Trout, LAA&quot;, choose the Single Column format.
+                </p>
+              )}
+
+              {unmatchedCount > 0 && !suggestSingleColumn && (
                 <p className="mt-3 text-xs text-muted-foreground">
                   Unmatched players will not be imported. Only players on your draft list and the
                   top {PLAYER_POOL_LIMITS.ALL_BATTERS} batters and {PLAYER_POOL_LIMITS.ALL_PITCHERS} pitchers from last season can be matched.

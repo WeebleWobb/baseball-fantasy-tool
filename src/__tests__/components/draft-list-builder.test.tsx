@@ -18,9 +18,10 @@ import {
   mockDraftListWithPitcher,
 } from '@/__tests__/utils/test-fixtures';
 import { createMockFile } from '@/__tests__/utils/test-helpers';
+import { matchPlayers, parseCSV } from '@/lib/csv-import';
 import type { usePlayersManager } from '@/hooks/use-players-manager';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
-import type { StoredDraftPlayer } from '@/types/draft-list';
+import { fromStoredPlayer, type StoredDraftPlayer } from '@/types/draft-list';
 
 // Mock hooks
 jest.mock('@/hooks/use-draft-list');
@@ -348,6 +349,32 @@ describe('DraftListBuilder', () => {
       await user.click(screen.getByRole('button', { name: /export csv/i }));
 
       expect(await readBlob(mockCreateObjectURL.mock.calls[0][0])).toBe(expected);
+    });
+
+    it.each([
+      { layout: 'multi-first-last', option: 'First name, Last name | Team' },
+      { layout: 'multi-last-first', option: 'Last name, First name | Team' },
+      { layout: 'single', option: 'Single Column' },
+    ] as const)('should export a $layout file that imports with every player matched', async ({ layout, option }) => {
+      const { trout, garciaJr } = mockStoredDraftPlayers;
+      const draftList: StoredDraftPlayer[] = [
+        trout,
+        garciaJr,
+        { ...trout, player_key: '431.p.1', name: 'José Ramírez', team: 'CLE' },
+        { ...trout, player_key: '431.p.2', name: 'Shohei Ohtani (Batter)', team: 'LAD' },
+        { ...trout, player_key: '431.p.3', name: 'Free Agent', team: '' },
+      ];
+      const user = userEvent.setup();
+      setup({ draftList });
+      const { mockCreateObjectURL } = setupDownloadMocks();
+
+      await user.click(screen.getByRole('button', { name: /export/i }));
+      await user.click(screen.getByText(option));
+      await user.click(screen.getByRole('button', { name: /export csv/i }));
+
+      const parsed = parseCSV(await readBlob(mockCreateObjectURL.mock.calls[0][0]), layout);
+      const matches = parsed.success ? matchPlayers(parsed.rows, draftList.map(fromStoredPlayer)) : [];
+      expect(matches.map((match) => match.matched?.player_key)).toEqual(draftList.map((player) => player.player_key));
     });
   });
 

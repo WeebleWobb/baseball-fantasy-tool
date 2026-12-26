@@ -155,25 +155,26 @@ function isHeaderRow(row: string[]): boolean {
   return row.some((cell) => headerPatterns.test(cell.trim()));
 }
 
+/** Positions short enough to pass for a team abbreviation */
+const POSITION = /^(1B|2B|3B|SS|LF|CF|RF|OF|IF|CI|MI|INF|DH|UT|Util|SP|RP)$/i;
+
 /**
- * Parse a single-column format like "First Last, Team"
+ * Parse a single-column row like "First Last, Team". Quoted rows arrive as one cell and unquoted ones
+ * as several, so both are split on commas and read the same way: the name comes first, and the team is
+ * the first later part that can be one. Any other columns are ignored.
  */
-function parseSingleColumnFormat(value: string): { name: string; team?: string } {
-  const trimmed = value.trim();
+function parseSingleColumnRow(row: string[]): { name: string; team?: string } {
+  const [first, ...rest] = row.flatMap((cell) => cell.split(',')).map((part) => part.trim());
 
-  // Check for "Name, Team" format (split on last comma)
-  const lastCommaIndex = trimmed.lastIndexOf(',');
-  if (lastCommaIndex > 0) {
-    const namePart = trimmed.substring(0, lastCommaIndex).trim();
-    const teamPart = trimmed.substring(lastCommaIndex + 1).trim();
+  // "Luis Garcia, Jr., WSH": the suffix belongs to the name
+  const hasSuffix = rest.length > 0 && NAME_SUFFIX.test(` ${rest[0]}`);
+  const name = hasSuffix ? `${first} ${rest[0]}` : first;
 
-    // Team abbreviations are typically 2-4 chars
-    if (teamPart.length >= 2 && teamPart.length <= 4) {
-      return { name: namePart, team: teamPart };
-    }
-  }
-
-  return { name: trimmed };
+  // Team abbreviations are typically 2-4 letters
+  const team = rest
+    .slice(hasSuffix ? 1 : 0)
+    .find((part) => /^[a-z]{2,4}$/i.test(part) && !POSITION.test(part));
+  return { name, team };
 }
 
 /**
@@ -213,7 +214,7 @@ function parseRow(
   if (!hasContent) return null;
 
   if (layout === 'single') {
-    return parseSingleColumnFormat(row[0]);
+    return parseSingleColumnRow(row);
   }
 
   return parseMultiColumnRow(row, nameCol, teamCol, layout);
@@ -229,8 +230,10 @@ export function parseCSV(content: string, layout: ImportLayout): ParseResult {
     dynamicTyping: false,
   });
 
-  if (result.errors.length > 0) {
-    const errorMsg = result.errors[0].message || 'Unable to parse file';
+  // A one-column file has no delimiter to detect. Papa Parse reports that but still parses the file.
+  const parseError = result.errors.find((error) => error.code !== 'UndetectableDelimiter');
+  if (parseError) {
+    const errorMsg = parseError.message || 'Unable to parse file';
     return { success: false, error: errorMsg };
   }
 
@@ -239,8 +242,9 @@ export function parseCSV(content: string, layout: ImportLayout): ParseResult {
     return { success: false, error: 'No player data found in file' };
   }
 
-  // Skip header row if detected
-  const startIndex = isHeaderRow(rows[0]) ? 1 : 0;
+  // Skip header row if detected. A single-column header can hold both labels: "Name, Team"
+  const firstRow = layout === 'single' ? rows[0].flatMap((cell) => cell.split(',')) : rows[0];
+  const startIndex = isHeaderRow(firstRow) ? 1 : 0;
   const dataRows = rows.slice(startIndex);
   if (dataRows.length === 0) {
     return { success: false, error: 'No player data found in file' };
@@ -312,7 +316,13 @@ export function matchPlayers(
       const teamMatch =
         byLastAndTeam.get(`${nameKey(last)}|${team}`) ??
         (NAME_SUFFIX.test(last) ? undefined : byBaseLastAndTeam.get(`${normalizeName(last)}|${team}`));
-      if (teamMatch) {
+      // A teammate can share the last name, so "Josh Smith" must not match "Will Smith". Comparing first
+      // letters still allows "M. Trout" and "Michael Trout"; a last name alone, on either side,
+      // has nothing to compare.
+      const playerFirst = teamMatch?.name.first;
+      const sameInitial =
+        !lastName || !firstName || !playerFirst || nameKey(firstName)[0] === nameKey(playerFirst)[0];
+      if (teamMatch && sameInitial) {
         return { parsed, matched: teamMatch, confidence: 'exact' as const };
       }
     }
