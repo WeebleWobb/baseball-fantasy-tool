@@ -161,6 +161,16 @@ describe('DraftListBuilder', () => {
       );
     });
 
+    it("should not offer a player saved under last season's key", async () => {
+      const user = userEvent.setup();
+      setup({ draftList: [{ ...mockStoredDraftPlayers.trout, player_key: '422.p.8967' }] });
+
+      expect(screen.queryByRole('button', { name: 'Add to Draft: Mike Trout' })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('switch', { name: /show drafted/i }));
+      expect(screen.getByText('Drafted')).toBeInTheDocument();
+    });
+
     it('should show Drafted badge when a player is drafted', () => {
       setup({ draftList: mockDraftListSingle });
 
@@ -556,6 +566,23 @@ describe('DraftListBuilder', () => {
       setup({ draftList: mockDraftListMultiple });
 
       expect(screen.getByText('2 players in your draft list')).toBeInTheDocument();
+    });
+  });
+
+  describe('refreshing saved players', () => {
+    it("should update saved players from Yahoo's lists once they load", () => {
+      setup({ draftList: mockDraftListSingle });
+
+      expect(draftListMocks.refreshPlayers).toHaveBeenCalledTimes(1);
+      expect(draftListMocks.refreshPlayers).toHaveBeenCalledWith(
+        expect.arrayContaining([expect.objectContaining({ player_key: '431.p.8967' })])
+      );
+    });
+
+    it("should leave saved players alone when Yahoo's lists fail to load", () => {
+      setup({ draftList: mockDraftListSingle, poolError: new Error('Forbidden') });
+
+      expect(draftListMocks.refreshPlayers).not.toHaveBeenCalled();
     });
   });
 

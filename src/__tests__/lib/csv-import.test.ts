@@ -11,6 +11,7 @@ import {
 } from '@/lib/csv-import';
 import { createMockPlayerWithRank } from '@/__tests__/utils/test-fixtures';
 import { createMockFile } from '@/__tests__/utils/test-helpers';
+import { toStoredPlayer } from '@/types/draft-list';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 
 describe('csv-import', () => {
@@ -512,8 +513,7 @@ describe('csv-import', () => {
           confidence: 'exact' as const,
         },
       ];
-      const existingKeys = new Set(['mlb.p.1']);
-      const result = filterDuplicates(matches, existingKeys);
+      const result = filterDuplicates(matches, [toStoredPlayer(matches[0].matched)]);
       expect(result.newMatches).toHaveLength(1);
       expect(result.newMatches[0].matched?.player_key).toBe('mlb.p.2');
       expect(result.duplicateCount).toBe(1);
@@ -527,8 +527,7 @@ describe('csv-import', () => {
           confidence: 'none' as const,
         },
       ];
-      const existingKeys = new Set<string>();
-      const result = filterDuplicates(matches, existingKeys);
+      const result = filterDuplicates(matches, []);
       expect(result.newMatches).toHaveLength(1);
       expect(result.duplicateCount).toBe(0);
     });
@@ -541,8 +540,7 @@ describe('csv-import', () => {
           confidence: 'exact' as const,
         },
       ];
-      const existingKeys = new Set<string>();
-      const result = filterDuplicates(matches, existingKeys);
+      const result = filterDuplicates(matches, []);
       expect(result.newMatches).toHaveLength(1);
       expect(result.duplicateCount).toBe(0);
     });
