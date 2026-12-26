@@ -33,6 +33,7 @@ All planned features use the same read-only access described below.
 | Data | Endpoint | Used for |
 |---|---|---|
 | Signed-in user's profile | `/users;use_login=1/profile` | Greeting and avatar |
+| Current MLB season | `/game/mlb` | Finding the newest season Yahoo has |
 | MLB game for a season | `/games;game_codes=mlb;seasons={year}` | Resolving the game key for player requests |
 | Player info and stats | `/game/{game_key}/players;start={n};count=25;sort=AR;status=A;position={pos}/stats`, plus `;type=lastmonth` or `;type=lastweek` for splits | The players table and draft list pool |
 

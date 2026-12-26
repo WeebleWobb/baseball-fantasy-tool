@@ -10,19 +10,15 @@ import { DataTable } from "@/components/players-table/data-table";
 import { extractUserProfile } from "@/lib/user-profile";
 import type { SeasonType, TimePeriodType } from "@/types/hooks";
 
-function getSeasonTitle(season: SeasonType, timePeriod: TimePeriodType): string {
-  const currentYear = new Date().getFullYear().toString();
-  const lastYear = (new Date().getFullYear() - 1).toString();
+function getSeasonTitle(season: SeasonType, seasonYear: number | undefined, timePeriod: TimePeriodType): string {
+  // Yahoo decides the current season, so there's no year to show until it answers
+  const seasonName = seasonYear ?? (season === 'last' ? 'Last' : 'Current');
+  const title = `${seasonName} Season`;
 
-  switch (season) {
-    case 'last':
-      return `${lastYear} Season`;
-    case 'current':
-    default:
-      if (timePeriod === 'lastmonth') return `${currentYear} Season (Last 30 Days)`;
-      if (timePeriod === 'lastweek') return `${currentYear} Season (Last 7 Days)`;
-      return `${currentYear} Season`;
-  }
+  if (season === 'last') return title;
+  if (timePeriod === 'lastmonth') return `${title} (Last 30 Days)`;
+  if (timePeriod === 'lastweek') return `${title} (Last 7 Days)`;
+  return title;
 }
 
 export default function Home() {
@@ -36,7 +32,7 @@ export default function Home() {
       <AppHeader userProfile={userProfile} />
       <main className="p-6">
         <PageHeader
-          title={getSeasonTitle(playersData.season, playersData.timePeriod)}
+          title={getSeasonTitle(playersData.season, playersData.seasonYear, playersData.timePeriod)}
           isLoading={playersData.isLoading}
           hasError={playersData.error !== null || playersData.isOffline}
           filteredPlayersLength={playersData.filteredPlayers.length}

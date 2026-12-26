@@ -51,5 +51,21 @@ export const gamesResponseSchema = z.object({
   }).loose()
 });
 
+/**
+ * Current game response: /game/mlb, where Yahoo picks the season.
+ * The shape follows the docs and the game entry in players responses; it hasn't been
+ * checked against a live response, so only the fields the app reads are required.
+ */
+export const currentGameResponseSchema = z.object({
+  fantasy_content: z.object({
+    game: z.array(
+      z.object({
+        game_key: z.string(),
+        season: z.string().regex(/^\d{4}$/)
+      }).loose()
+    ).min(1)
+  }).loose()
+}).loose();
+
 export type GamesResponse = z.infer<typeof gamesResponseSchema>;
 export type GameData = z.infer<typeof gameDataSchema>;

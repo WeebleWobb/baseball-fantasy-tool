@@ -25,7 +25,7 @@ This file holds only what can't be learned from the code: commands, gotchas, and
 - Local: `https://localhost:3000` (`npm run dev`)
 - Production: the domain is in `CLAUDE.local.md` (gitignored; the app isn't publicly released). Never run browser test plans against it. If `CLAUDE.local.md` is missing, ask for the production domain before running any plan.
 - Only `/` and `/draft-list` need Yahoo sign-in, so their signed-in views run locally. Everything else, including the sign-in screen they show when signed out, can run on PR previews.
-- While Yahoo API access is pending, run signed-in plans with `YAHOO_FIXTURES=1` in `.env.local` (generated players instead of Yahoo's 403); `YAHOO_FIXTURES_STATUS=403` simulates Yahoo errors.
+- While Yahoo API access is pending, run signed-in plans with `YAHOO_FIXTURES=1` in `.env.local` (generated players instead of Yahoo's 403); `YAHOO_FIXTURES_STATUS=403` simulates Yahoo errors, and `YAHOO_FIXTURES_SEASON=<year>` sets the newest season Yahoo has.
 
 ## Decisions
 

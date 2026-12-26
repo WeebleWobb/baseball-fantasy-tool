@@ -28,6 +28,7 @@ import { PlayerStatsPopover } from './player-stats-popover';
 import { usePlayersManager } from '@/hooks/use-players-manager';
 import { useInfiniteScroll } from '@/hooks/use-infinite-scroll';
 import { FILTER_LABELS } from '@/lib/constants';
+import { getDraftListSeason } from '@/lib/season-state';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 
 interface AvailablePlayersPanelProps {
@@ -41,6 +42,7 @@ export function AvailablePlayersPanel({
   draftedCount,
   onAddPlayer,
 }: AvailablePlayersPanelProps) {
+  const season = getDraftListSeason();
   const [showDrafted, setShowDrafted] = React.useState(false);
 
   const {
@@ -56,7 +58,7 @@ export function AvailablePlayersPanel({
     searchTerm,
     onFilterChange,
     onSearchChange,
-  } = usePlayersManager({ forceSeason: 'last' });
+  } = usePlayersManager({ fixedSeason: season });
 
   useInfiniteScroll({
     hasMore,
@@ -135,7 +137,7 @@ export function AvailablePlayersPanel({
           return (
             <div className="flex items-center gap-1 justify-end">
               {isDrafted && <Badge className="bg-green-100 text-green-800">Drafted</Badge>}
-              <PlayerStatsPopover player={row.original} />
+              <PlayerStatsPopover player={row.original} season={season} />
               {!isDrafted && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -157,7 +159,7 @@ export function AvailablePlayersPanel({
         },
       },
     ],
-    [isPlayerDrafted, onAddPlayer]
+    [isPlayerDrafted, onAddPlayer, season]
   );
 
   const table = useTable({
