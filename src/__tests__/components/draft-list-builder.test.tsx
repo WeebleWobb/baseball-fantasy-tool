@@ -403,8 +403,9 @@ describe('DraftListBuilder', () => {
       await user.click(screen.getByText(option));
       await user.click(screen.getByRole('button', { name: /export csv/i }));
 
-      const parsed = parseCSV(await readBlob(mockCreateObjectURL.mock.calls[0][0]), layout);
-      const matches = parsed.success ? matchPlayers(parsed.rows, draftList.map(fromStoredPlayer)) : [];
+      const players = draftList.map(fromStoredPlayer);
+      const parsed = parseCSV(await readBlob(mockCreateObjectURL.mock.calls[0][0]), layout, players);
+      const matches = parsed.success ? matchPlayers(parsed.rows, players) : [];
       expect(matches.map((match) => match.matched?.player_key)).toEqual(draftList.map((player) => player.player_key));
     });
   });
