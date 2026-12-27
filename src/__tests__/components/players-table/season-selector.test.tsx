@@ -19,8 +19,7 @@ describe('SeasonSelector', () => {
     it('should render season dropdown with current value', () => {
       render(<SeasonSelector {...defaultProps} />)
 
-      expect(screen.getByRole('combobox')).toBeInTheDocument()
-      expect(screen.getByText('Current Season')).toBeInTheDocument()
+      expect(screen.getByRole('combobox', { name: 'Season' })).toHaveTextContent('Current Season')
     })
 
     it('should display Last Season when season prop is last', () => {
@@ -32,7 +31,7 @@ describe('SeasonSelector', () => {
     it('should be disabled when disabled prop is true', () => {
       render(<SeasonSelector {...defaultProps} disabled={true} />)
 
-      expect(screen.getByRole('combobox')).toBeDisabled()
+      expect(screen.getByRole('combobox', { name: 'Season' })).toBeDisabled()
     })
   })
 

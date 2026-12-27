@@ -76,7 +76,7 @@ export const SeasonSelector = React.memo<SeasonSelectorProps>(function SeasonSel
         onValueChange={(value) => onSeasonChange(value as SeasonType)}
         disabled={disabled}
       >
-        <SelectTrigger className="w-[160px]">
+        <SelectTrigger className="w-[160px]" aria-label="Season">
           <SelectValue placeholder="Select season" />
         </SelectTrigger>
         <SelectContent>

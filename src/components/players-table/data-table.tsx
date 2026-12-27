@@ -140,6 +140,8 @@ export function DataTable<TData extends RowData>({
       {/* Search Input and Position Filters - visible but disabled during loading */}
       <div className="flex flex-col mb-4 lg:flex-row lg:items-center lg:justify-between">
         <Input
+          name="player-search"
+          aria-label="Search Player"
           placeholder="Search Player"
           value={searchTerm ?? ""}
           onChange={(event) => onSearchChange?.(event.target.value)}
