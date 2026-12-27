@@ -245,16 +245,15 @@ describe('DraftListBuilder', () => {
     it('should have search inputs in both panels', () => {
       setup();
 
-      const searchInputs = screen.getAllByPlaceholderText('Search Player');
-      expect(searchInputs).toHaveLength(2);
+      expect(screen.getByRole('textbox', { name: 'Search Player: Available Players' })).toHaveAttribute('name', 'available-player-search');
+      expect(screen.getByRole('textbox', { name: 'Search Player: Draft List' })).toHaveAttribute('name', 'draft-list-search');
     });
 
     it('should call onSearchChange when typing in available players search', async () => {
       const user = userEvent.setup();
       setup();
 
-      const searchInputs = screen.getAllByPlaceholderText('Search Player');
-      await user.type(searchInputs[0], 'Trout');
+      await user.type(screen.getByRole('textbox', { name: 'Search Player: Available Players' }), 'Trout');
 
       expect(playersManagerMocks.onSearchChange).toHaveBeenCalled();
     });
@@ -476,7 +475,7 @@ describe('DraftListBuilder', () => {
 
       await waitFor(() => {
         expect(screen.getByText('Move Player')).toBeInTheDocument();
-        expect(screen.getByPlaceholderText('Search position...')).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Search position' })).toBeInTheDocument();
         expect(screen.getByText(/1\. Mike Trout/)).toBeInTheDocument();
         expect(screen.getByText(/2\. Mookie Betts/)).toBeInTheDocument();
       });
@@ -532,10 +531,11 @@ describe('DraftListBuilder', () => {
       await user.click(rankButtons[0]);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText('Search position...')).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Search position' })).toBeInTheDocument();
       });
 
-      const searchInput = screen.getByPlaceholderText('Search position...');
+      const searchInput = screen.getByRole('textbox', { name: 'Search position' });
+      expect(searchInput).toHaveAttribute('name', 'position-search');
 
       // Filter to show only rank 2
       await user.type(searchInput, '2');
@@ -554,12 +554,13 @@ describe('DraftListBuilder', () => {
       const user = userEvent.setup();
       setup({ draftList: mockDraftListMultiple });
 
-      const searchInputs = screen.getAllByPlaceholderText('Search Player');
-      expect(searchInputs.length).toBe(2);
+      const searchInput = screen.getByRole('textbox', { name: 'Search Player: Draft List' });
+      await user.type(searchInput, 'Trout');
 
-      await user.type(searchInputs[1], 'Trout');
-
-      expect(searchInputs[1]).toHaveValue('Trout');
+      expect(searchInput).toHaveValue('Trout');
+      expect(screen.getByRole('button', { name: 'Remove from Draft: Mike Trout' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Remove from Draft: Mookie Betts' })).not.toBeInTheDocument();
+      expect(playersManagerMocks.onSearchChange).not.toHaveBeenCalled();
     });
   });
 

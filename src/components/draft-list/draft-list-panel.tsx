@@ -279,6 +279,8 @@ export function DraftListPanel({
       description={description}
       activeFilter={activeFilter}
       onFilterChange={setActiveFilter}
+      searchLabel="Search Player: Draft List"
+      searchName="draft-list-search"
       searchTerm={searchTerm}
       onSearchChange={setSearchTerm}
       headerActions={<ExportDropdown draftList={draftList} />}

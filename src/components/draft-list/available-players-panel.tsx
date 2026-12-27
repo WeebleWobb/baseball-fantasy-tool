@@ -178,6 +178,8 @@ export function AvailablePlayersPanel({
       activeFilter={activeFilter}
       onFilterChange={onFilterChange}
       filterDisabled={isLoading}
+      searchLabel="Search Player: Available Players"
+      searchName="available-player-search"
       searchTerm={searchTerm}
       onSearchChange={onSearchChange}
       searchDisabled={isLoading}

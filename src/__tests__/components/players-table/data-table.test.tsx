@@ -113,8 +113,8 @@ describe('DataTable Integration', () => {
     })
 
     // Find the search input
-    const searchInput = screen.getByPlaceholderText('Search Player')
-    expect(searchInput).toBeInTheDocument()
+    const searchInput = screen.getByRole('textbox', { name: 'Search Player' })
+    expect(searchInput).toHaveAttribute('name', 'player-search')
     expect(searchInput).toHaveValue("")
 
     // Test search input interaction with player name
