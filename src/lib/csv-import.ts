@@ -306,6 +306,20 @@ function isSameFirstName(a: string, b: string): boolean {
   });
 }
 
+/**
+ * Keep the later of any players with the same name, team and position. A player saved under another id
+ * would otherwise be offered twice, as two options that read the same.
+ */
+function dropLookalikes(players: PlayerWithRank[]): PlayerWithRank[] {
+  const byDescription = new Map(
+    players.map((player) => [
+      [player.name.full, player.editorial_team_abbr, player.display_position].join('|'),
+      player,
+    ])
+  );
+  return [...byDescription.values()];
+}
+
 /** Returns a function that finds every player a CSV row could mean */
 function createCandidateFinder(availablePlayers: PlayerWithRank[]): (parsed: ParsedCSVRow) => PlayerWithRank[] {
   // Each name is looked up with its suffix kept ("luis garcia jr") and stripped ("luis garcia")
@@ -396,7 +410,7 @@ export function matchPlayers(
   const findCandidates = createCandidateFinder(availablePlayers);
 
   return parsedRows.map((parsed) => {
-    const candidates = findCandidates(parsed);
+    const candidates = dropLookalikes(findCandidates(parsed));
     if (candidates.length === 1) {
       return { parsed, matched: candidates[0], confidence: 'exact' as const };
     }

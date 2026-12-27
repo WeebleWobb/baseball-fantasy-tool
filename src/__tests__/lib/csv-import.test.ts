@@ -550,6 +550,14 @@ describe('csv-import', () => {
       expect(results[0].matched).toBe(current);
     });
 
+    it('matches the later entry when a saved player is listed under another id', () => {
+      const trout = { name: { full: 'Mike Trout', first: 'Mike', last: 'Trout' }, editorial_team_abbr: 'LAA' };
+      const [saved, current] = ['458.p.9', '469.p.3'].map((player_key) => createMockPlayerWithRank({ ...trout, player_key }));
+      const [result] = matchPlayers([{ name: 'Mike Trout', team: 'LAA', rawRow: [] }], [saved, current]);
+      expect(result.matched).toBe(current);
+      expect(result.candidates).toBeUndefined();
+    });
+
     it('keeps players apart when they share an id but not a name', () => {
       const saved = createMockPlayerWithRank({
         player_key: '458.p.7',
