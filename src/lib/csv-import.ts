@@ -137,23 +137,20 @@ function canBeTeam(value: string): boolean {
 }
 
 /**
- * Detect which column contains team abbreviations: the one with the most teams that have a player in the
- * app. Notes ("KEEP") and leagues ("AL") look like teams too, so the letters alone aren't enough.
+ * Detect which column contains team abbreviations: the first one after the name where at least half of the
+ * filled cells are teams with a player in the app. Notes ("KEEP") and leagues ("AL") look like teams too, so
+ * the letters alone aren't enough, and a later column can hold other teams, such as opponents.
  */
 function detectTeamColumn(rows: string[][], nameCol: number, knownTeams: Set<string>): number | null {
   const columnCount = rows.reduce((widest, row) => Math.max(widest, row.length), 0);
-  let teamCol: number | null = null;
-  let mostTeams = 0;
 
   for (let col = nameCol + 1; col < columnCount; col++) {
-    const teamCount = rows.filter((row) => knownTeams.has(row[col]?.trim().toLowerCase())).length;
-    if (teamCount > mostTeams) {
-      teamCol = col;
-      mostTeams = teamCount;
-    }
+    const values = rows.map((row) => row[col]?.trim().toLowerCase()).filter(Boolean);
+    const teamCount = values.filter((value) => knownTeams.has(value)).length;
+    if (teamCount > 0 && teamCount >= values.length / 2) return col;
   }
 
-  return teamCol;
+  return null;
 }
 
 /**

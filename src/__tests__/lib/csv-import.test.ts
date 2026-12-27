@@ -248,6 +248,8 @@ describe('csv-import', () => {
         { file: 'a league column and a blank team', content: 'M. Trout,LAA,AL\nA. Judge,NYY,AL\nFree Agent,,NL', teams: ['LAA', 'NYY', undefined] },
         { file: 'a notes column with more values than teams', content: 'M. Trout,KEEP,LAA\nA. Rendon,DROP,LAA\nZ. Neto,HOLD,LAA', teams: ['LAA', 'LAA', 'LAA'] },
         { file: 'an old team among known ones', content: 'M. Trout,LAA\nB. Rooker,OAK', teams: ['LAA', 'OAK'] },
+        { file: 'an opponent column and a blank team', content: 'M. Trout,LAA,NYY\nA. Judge,NYY,WSH\nFree Agent,,NYY', teams: ['LAA', 'NYY', undefined] },
+        { file: 'one team-like note before the team', content: 'M. Trout,LAA,LAA\nA. Judge,KEEP,NYY\nJ. Wood,DROP,WSH', teams: ['LAA', 'NYY', 'WSH'] },
         { file: 'only teams nobody plays for', content: 'M. Trout,KEEP\nA. Judge,DROP', teams: [undefined, undefined] },
         { file: 'no teams', content: 'Mike Trout,Los Angeles\nAaron Judge,New York', teams: [undefined, undefined] },
         { file: 'mostly long words', content: 'Mike Trout,Angels\nAaron Judge,Yankees\nJuan Soto,Mets', teams: [undefined, undefined, undefined] },
