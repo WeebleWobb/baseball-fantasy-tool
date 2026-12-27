@@ -4,7 +4,7 @@
  */
 
 import Papa from 'papaparse';
-import { NAME_SUFFIX, cleanName, normalizeName, splitName, stripDiacritics } from './name-utils';
+import { NAME_SUFFIX, cleanName, getTwoWayLabel, normalizeName, splitName, stripDiacritics } from './name-utils';
 import { createPlayerLookup, getSeasonlessKey } from './player-identity';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 import type { StoredDraftPlayer } from '@/types/draft-list';
@@ -282,11 +282,6 @@ export function parseCSV(
   }
 
   return { success: true, rows: parsedRows };
-}
-
-/** Yahoo lists a two-way player twice: "Shohei Ohtani (Batter)" and "Shohei Ohtani (Pitcher)" */
-function getTwoWayLabel(name: string): string | undefined {
-  return /\((batter|pitcher)\)\s*$/i.exec(name)?.[1].toLowerCase();
 }
 
 /** The players `test` accepts, or all of them when it accepts none */
