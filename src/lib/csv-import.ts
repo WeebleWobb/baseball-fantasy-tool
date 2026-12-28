@@ -167,10 +167,11 @@ function detectTeamColumn(rows: string[][], nameCol: number, knownTeams: Set<str
  * so they only count when nothing else is in the row.
  */
 function isHeaderRow(row: string[]): boolean {
-  if (row.length === 1 && NAME_HEADER.test(row[0].trim())) return true;
+  const filled = row.map((cell) => cell.trim()).filter(Boolean);
+  if (filled.length === 1 && NAME_HEADER.test(filled[0])) return true;
 
   const headerPatterns = /^(name|player|player name|full name|first|last|team|pos|position|rank|#)$/i;
-  return row.some((cell) => headerPatterns.test(cell.trim()));
+  return filled.some((cell) => headerPatterns.test(cell));
 }
 
 /**

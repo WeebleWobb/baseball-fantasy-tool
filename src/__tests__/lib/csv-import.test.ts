@@ -262,7 +262,16 @@ describe('csv-import', () => {
       });
     });
 
-    // "Pitcher" can be a header or a player's role, so beside other cells it doesn't make a header row
+    it.each(['multi-first-last', 'multi-last-first', 'single'] as const)(
+      'skips a one-column header with a trailing comma (%s)',
+      (layout) => {
+        const result = parseCSV('Pitcher,\nPaul Skenes,', layout);
+        expect(result.success && result.rows.map((row) => row.name)).toEqual(['Paul Skenes']);
+        expect(parseCSV('Pitcher,', layout)).toEqual({ success: false, error: 'No player data found in file' });
+      }
+    );
+
+    // "Pitcher" can be a header or a player's role, so beside other values it doesn't make a header row
     it.each(['multi-first-last', 'multi-last-first', 'single'] as const)(
       'keeps the first player of a file with roles and no header (%s)',
       (layout) => {
