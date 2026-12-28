@@ -135,8 +135,8 @@ describe('DraftListBuilder', () => {
     it('should render both panels', () => {
       setup();
 
-      expect(screen.getByText('Viewing: All Players')).toBeInTheDocument();
-      expect(screen.getByText('Draft List: All Players')).toBeInTheDocument();
+      expect(screen.getByText('Viewing:')).toBeInTheDocument();
+      expect(screen.getByText('Draft List:')).toBeInTheDocument();
     });
 
     it('should render table headers in available players panel', () => {
@@ -242,45 +242,142 @@ describe('DraftListBuilder', () => {
   });
 
   describe('search functionality', () => {
-    it('should have search inputs in both panels', () => {
+    // Radix Tooltip measures its trigger, which jsdom doesn't support
+    beforeAll(() => {
+      global.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      };
+    });
+    afterAll(() => {
+      delete (global as Partial<typeof globalThis>).ResizeObserver;
+    });
+
+    it.each([
+      { panel: 'Available Players', name: 'available-player-search' },
+      { panel: 'Draft List', name: 'draft-list-search' },
+    ])('should open and focus the $panel search from its button', async ({ panel, name }) => {
+      const user = userEvent.setup();
+      setup();
+      const button = screen.getByRole('button', { name: `Search Players: ${panel}` });
+      const input = screen.getByRole('textbox', { name: `Search Player: ${panel}` });
+
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+      expect(input.closest('[inert]')).not.toBeNull();
+
+      await user.click(button);
+
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+      expect(input.closest('[inert]')).toBeNull();
+      expect(input).toHaveFocus();
+      expect(input).toHaveAttribute('name', name);
+    });
+
+    it('should name the search button in a tooltip', async () => {
+      const user = userEvent.setup();
       setup();
 
-      expect(screen.getByRole('textbox', { name: 'Search Player: Available Players' })).toHaveAttribute('name', 'available-player-search');
-      expect(screen.getByRole('textbox', { name: 'Search Player: Draft List' })).toHaveAttribute('name', 'draft-list-search');
+      await user.hover(screen.getByRole('button', { name: 'Search Players: Draft List' }));
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Search Players');
     });
 
     it('should call onSearchChange when typing in available players search', async () => {
       const user = userEvent.setup();
       setup();
 
-      await user.type(screen.getByRole('textbox', { name: 'Search Player: Available Players' }), 'Trout');
+      await user.click(screen.getByRole('button', { name: 'Search Players: Available Players' }));
+      await user.keyboard('T');
 
-      expect(playersManagerMocks.onSearchChange).toHaveBeenCalled();
+      expect(playersManagerMocks.onSearchChange).toHaveBeenCalledWith('T');
+    });
+
+    it.each(['button', 'Escape'])('should clear the search when closed with %s', async (method) => {
+      const user = userEvent.setup();
+      setup({ draftList: mockDraftListWithPitcher });
+      const button = screen.getByRole('button', { name: 'Search Players: Draft List' });
+      const input = screen.getByRole('textbox', { name: 'Search Player: Draft List' });
+
+      await user.click(button);
+      await user.keyboard('zzz');
+      expect(screen.getByText('No players match your search.')).toBeInTheDocument();
+
+      if (method === 'Escape') {
+        await user.keyboard('{Escape}');
+      } else {
+        await user.click(button);
+      }
+
+      expect(input).toHaveValue('');
+      expect(input.closest('[inert]')).not.toBeNull();
+      expect(button).toHaveFocus();
+      expect(screen.queryByText('No players match your search.')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('search while players load', () => {
+    const loading = { isLoading: true };
+
+    it('should not open the available players search', () => {
+      setup({ players: [], playersManagerOverrides: loading });
+
+      expect(screen.getByRole('button', { name: 'Search Players: Available Players' })).toBeDisabled();
+    });
+
+    it('should still close a search that was already open', async () => {
+      const user = userEvent.setup();
+      const { rerender } = setup();
+      const button = screen.getByRole('button', { name: 'Search Players: Available Players' });
+      await user.click(button);
+
+      const { onSearchChange } = setupPlayersManagerMock([], loading);
+      rerender(<DraftListBuilder importSheetOpen={false} onImportSheetOpenChange={jest.fn()} />);
+      expect(screen.getByRole('textbox', { name: 'Search Player: Available Players' })).toBeDisabled();
+
+      await user.click(button);
+
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+      expect(onSearchChange).toHaveBeenCalledWith('');
     });
   });
 
   describe('filter functionality', () => {
-    it('should have filter buttons in both panels', () => {
+    // jsdom lacks these; Radix Select calls them when it opens
+    beforeAll(() => {
+      Element.prototype.hasPointerCapture = jest.fn(() => false);
+      Element.prototype.scrollIntoView = jest.fn();
+      global.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      };
+    });
+    afterAll(() => {
+      const prototype = Element.prototype as Partial<Element>;
+      delete prototype.hasPointerCapture;
+      delete prototype.scrollIntoView;
+      delete (global as Partial<typeof globalThis>).ResizeObserver;
+    });
+
+    it('should show the active filter in both panel titles', () => {
       setup();
 
-      const filterButtons = screen.getAllByRole('button', { name: /filter/i });
-      expect(filterButtons).toHaveLength(2);
+      expect(screen.getByRole('combobox', { name: 'Filter Players: Available Players' })).toHaveTextContent('All Players');
+      expect(screen.getByRole('combobox', { name: 'Filter Players: Draft List' })).toHaveTextContent('All Players');
     });
 
     it('should filter draft list by position', async () => {
       const user = userEvent.setup();
       setup({ draftList: mockDraftListWithPitcher });
+      expect(screen.getByRole('button', { name: 'Remove from Draft: Jacob deGrom' })).toBeInTheDocument();
 
-      // Get the filter buttons - second one is for draft list panel
-      const filterButtons = screen.getAllByRole('button', { name: /filter/i });
-      await user.click(filterButtons[1]);
+      await user.click(screen.getByRole('combobox', { name: 'Filter Players: Draft List' }));
+      await user.click(screen.getByRole('option', { name: 'OF' }));
 
-      // Select OF filter (exact match since "OF" is short)
-      const ofOption = screen.getByRole('menuitem', { name: 'OF' });
-      await user.click(ofOption);
-
-      // Should show OF players but not pitcher
-      expect(screen.queryByText('Jacob deGrom')).not.toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'Filter Players: Draft List' })).toHaveTextContent('OF');
+      expect(screen.queryByRole('button', { name: 'Remove from Draft: Jacob deGrom' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remove from Draft: Mike Trout' })).toBeInTheDocument();
     });
   });
 
@@ -563,6 +660,7 @@ describe('DraftListBuilder', () => {
       const user = userEvent.setup();
       setup({ draftList: mockDraftListMultiple });
 
+      await user.click(screen.getByRole('button', { name: 'Search Players: Draft List' }));
       const searchInput = screen.getByRole('textbox', { name: 'Search Player: Draft List' });
       await user.type(searchInput, 'Trout');
 
