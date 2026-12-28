@@ -13,6 +13,20 @@ export function cleanName(name: string): string {
   return name.replace(/\s*\([^)]*\)\s*$/, '').trim();
 }
 
+/** Yahoo lists a two-way player twice: "Shohei Ohtani (Batter)" and "Shohei Ohtani (Pitcher)" */
+const TWO_WAY_LABEL = /\((batter|pitcher)\)\s*$/i;
+
+/** "batter" or "pitcher" for one entry of a two-way player */
+export function getTwoWayLabel(name: string): string | undefined {
+  return TWO_WAY_LABEL.exec(name)?.[1].toLowerCase();
+}
+
+/** The label as written, to put back after a cleaned or split name: " (Batter)", or "" without one */
+export function getTwoWaySuffix(name: string): string {
+  const label = TWO_WAY_LABEL.exec(name)?.[0].trim();
+  return label ? ` ${label}` : '';
+}
+
 /**
  * Split a full name into first and last name parts.
  * Handles multi-word first names (e.g., "Juan Carlos" -> firstName: "Juan Carlos")

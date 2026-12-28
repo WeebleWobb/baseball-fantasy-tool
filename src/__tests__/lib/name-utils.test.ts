@@ -1,4 +1,4 @@
-import { cleanName, splitName, normalizeName, stripDiacritics } from '@/lib/name-utils';
+import { cleanName, getTwoWayLabel, getTwoWaySuffix, splitName, normalizeName, stripDiacritics } from '@/lib/name-utils';
 
 describe('name-utils', () => {
   describe('cleanName', () => {
@@ -9,6 +9,19 @@ describe('name-utils', () => {
 
     it('handles names without suffixes', () => {
       expect(cleanName('Mike Trout')).toBe('Mike Trout');
+    });
+  });
+
+  describe('two-way player labels', () => {
+    it.each([
+      ['Shohei Ohtani (Batter)', 'batter', ' (Batter)'],
+      ['Shohei Ohtani (Pitcher) ', 'pitcher', ' (Pitcher)'],
+      ['Shohei Ohtani(batter)', 'batter', ' (batter)'],
+      ['Shohei Ohtani', undefined, ''],
+      ['Shohei Ohtani (IL)', undefined, ''],
+    ])('reads the label of "%s"', (name, label, suffix) => {
+      expect(getTwoWayLabel(name)).toBe(label);
+      expect(getTwoWaySuffix(name)).toBe(suffix);
     });
   });
 

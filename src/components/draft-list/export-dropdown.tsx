@@ -14,7 +14,7 @@ import {
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import type { StoredDraftPlayer } from '@/types/draft-list';
-import { cleanName, splitName } from '@/lib/name-utils';
+import { cleanName, getTwoWaySuffix, splitName } from '@/lib/name-utils';
 
 type ExportLayout = 'multi-first-last' | 'multi-last-first' | 'single';
 
@@ -41,6 +41,7 @@ const EXPORT_OPTIONS: { value: ExportLayout; label: string; description: string 
   },
 ];
 
+/** Two-way players keep their "(Batter)" or "(Pitcher)" label, so importing the file can tell them apart */
 function generateCSV(draftList: StoredDraftPlayer[], layout: ExportLayout): string {
   const rows: string[][] = [];
 
@@ -48,20 +49,20 @@ function generateCSV(draftList: StoredDraftPlayer[], layout: ExportLayout): stri
     case 'multi-first-last': {
       draftList.forEach((player) => {
         const { firstName, lastName } = splitName(player.name);
-        rows.push([`${firstName}, ${lastName}`, player.team]);
+        rows.push([`${firstName}, ${lastName}${getTwoWaySuffix(player.name)}`, player.team]);
       });
       break;
     }
     case 'multi-last-first': {
       draftList.forEach((player) => {
         const { firstName, lastName } = splitName(player.name);
-        rows.push([`${lastName}, ${firstName}`, player.team]);
+        rows.push([`${lastName}${getTwoWaySuffix(player.name)}, ${firstName}`, player.team]);
       });
       break;
     }
     case 'single': {
       draftList.forEach((player) => {
-        rows.push([`${cleanName(player.name)}, ${player.team}`]);
+        rows.push([`${cleanName(player.name)}${getTwoWaySuffix(player.name)}, ${player.team}`]);
       });
       break;
     }

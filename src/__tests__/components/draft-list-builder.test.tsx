@@ -364,12 +364,17 @@ describe('DraftListBuilder', () => {
     });
 
     it.each([
-      { layout: null, expected: '"Luis, Garcia Jr.",WSH' },
-      { layout: 'Last name, First name | Team', expected: '"Garcia Jr., Luis",WSH' },
-      { layout: 'Single Column', expected: '"Luis Garcia Jr., WSH"' },
-    ])('should keep a name suffix with the last name ($expected)', async ({ layout, expected }) => {
+      { name: 'Luis Garcia Jr.', layout: null, expected: '"Luis, Garcia Jr.",WSH' },
+      { name: 'Luis Garcia Jr.', layout: 'Last name, First name | Team', expected: '"Garcia Jr., Luis",WSH' },
+      { name: 'Luis Garcia Jr.', layout: 'Single Column', expected: '"Luis Garcia Jr., WSH"' },
+      { name: 'Shohei Ohtani (Batter)', layout: null, expected: '"Shohei, Ohtani (Batter)",WSH' },
+      { name: 'Shohei Ohtani (Batter)', layout: 'Last name, First name | Team', expected: '"Ohtani (Batter), Shohei",WSH' },
+      { name: 'Shohei Ohtani (Batter)', layout: 'Single Column', expected: '"Shohei Ohtani (Batter), WSH"' },
+      { name: 'Shohei Ohtani (IL)', layout: null, expected: '"Shohei, Ohtani",WSH' },
+      { name: 'Shohei Ohtani (IL)', layout: 'Single Column', expected: '"Shohei Ohtani, WSH"' },
+    ])('should export $name as $expected', async ({ name, layout, expected }) => {
       const user = userEvent.setup();
-      setup({ draftList: [mockStoredDraftPlayers.garciaJr] });
+      setup({ draftList: [{ ...mockStoredDraftPlayers.garciaJr, name }] });
       const { mockCreateObjectURL } = setupDownloadMocks();
 
       await user.click(screen.getByRole('button', { name: /export/i }));
@@ -393,6 +398,8 @@ describe('DraftListBuilder', () => {
         { ...trout, player_key: '431.p.1', name: 'José Ramírez', team: 'CLE' },
         { ...trout, player_key: '431.p.2', name: 'Shohei Ohtani (Batter)', team: 'LAD' },
         { ...trout, player_key: '431.p.3', name: 'Free Agent', team: '' },
+        { ...trout, player_key: '431.p.4', name: 'Shohei Ohtani (Pitcher)', team: 'LAD' },
+        { ...trout, player_key: '431.p.5', name: 'Vladimir Guerrero Jr. (Batter)', team: 'TOR' },
       ];
       const user = userEvent.setup();
       setup({ draftList });
@@ -402,7 +409,9 @@ describe('DraftListBuilder', () => {
       await user.click(screen.getByText(option));
       await user.click(screen.getByRole('button', { name: /export csv/i }));
 
-      const players = draftList.map(fromStoredPlayer);
+      // Yahoo lists both entries of a two-way player, even when only one is on the draft list
+      const undrafted = { ...trout, player_key: '431.p.6', name: 'Vladimir Guerrero Jr. (Pitcher)', team: 'TOR' };
+      const players = [...draftList, undrafted].map(fromStoredPlayer);
       const parsed = parseCSV(await readBlob(mockCreateObjectURL.mock.calls[0][0]), layout, players);
       const matches = parsed.success ? matchPlayers(parsed.rows, players) : [];
       expect(matches.map((match) => match.matched?.player_key)).toEqual(draftList.map((player) => player.player_key));
