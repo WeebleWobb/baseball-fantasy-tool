@@ -27,7 +27,6 @@ import { PanelCard } from './panel-card';
 import { PlayerStatsPopover } from './player-stats-popover';
 import { usePlayersManager } from '@/hooks/use-players-manager';
 import { useInfiniteScroll } from '@/hooks/use-infinite-scroll';
-import { FILTER_LABELS } from '@/lib/constants';
 import { getDraftListSeason } from '@/lib/season-state';
 import type { PlayerWithRank } from '@/types/yahoo-fantasy';
 
@@ -168,17 +167,16 @@ export function AvailablePlayersPanel({
     columns,
   });
 
-  const filterLabel = FILTER_LABELS[activeFilter] || activeFilter;
   const description = getDescription();
 
   return (
     <PanelCard
-      title={`Viewing: ${filterLabel}`}
+      titlePrefix="Viewing:"
       description={description}
+      panelName="Available Players"
       activeFilter={activeFilter}
       onFilterChange={onFilterChange}
       filterDisabled={isLoading}
-      searchLabel="Search Player: Available Players"
       searchName="available-player-search"
       searchTerm={searchTerm}
       onSearchChange={onSearchChange}
