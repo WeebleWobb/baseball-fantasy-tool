@@ -163,11 +163,14 @@ function detectTeamColumn(rows: string[][], nameCol: number, knownTeams: Set<str
 }
 
 /**
- * Check if a row looks like a header row
+ * Check if a row looks like a header row. "Batter", "Hitter" and "Pitcher" can also be a player's role,
+ * so they only count when nothing else is in the row.
  */
 function isHeaderRow(row: string[]): boolean {
-  const otherHeader = /^(first|last|team|pos|position|rank|#)$/i;
-  return row.some((cell) => NAME_HEADER.test(cell.trim()) || otherHeader.test(cell.trim()));
+  if (row.length === 1 && NAME_HEADER.test(row[0].trim())) return true;
+
+  const headerPatterns = /^(name|player|player name|full name|first|last|team|pos|position|rank|#)$/i;
+  return row.some((cell) => headerPatterns.test(cell.trim()));
 }
 
 /**

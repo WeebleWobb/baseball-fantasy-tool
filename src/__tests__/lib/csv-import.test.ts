@@ -262,6 +262,20 @@ describe('csv-import', () => {
       });
     });
 
+    // "Pitcher" can be a header or a player's role, so beside other cells it doesn't make a header row
+    it.each(['multi-first-last', 'multi-last-first', 'single'] as const)(
+      'keeps the first player of a file with roles and no header (%s)',
+      (layout) => {
+        expect(parseCSV('Mike Trout,Batter,LAA', layout)).toMatchObject({
+          success: true,
+          rows: [{ name: 'Mike Trout', team: 'LAA' }],
+        });
+
+        const result = parseCSV('Mike Trout,Hitter,LAA\nPaul Skenes,Pitcher,PIT', layout);
+        expect(result.success && result.rows.map((row) => row.name)).toEqual(['Mike Trout', 'Paul Skenes']);
+      }
+    );
+
     describe('team column in the 2 Columns formats', () => {
       it.each([
         { file: 'a row with a blank team', content: 'Judge,NYY\nNobody,\nTrout,LAA', teams: ['NYY', undefined, 'LAA'] },
