@@ -36,7 +36,6 @@ import {
 import { PanelCard } from './panel-card';
 import { ExportDropdown } from './export-dropdown';
 import { RankMovePopover } from './rank-move-popover';
-import { FILTER_LABELS } from '@/lib/constants';
 import { basicTableFeatures, type BasicTableFeatures } from '@/lib/table-features';
 import { playerMatchesFilter } from '@/lib/utils';
 import type { StoredDraftPlayer } from '@/types/draft-list';
@@ -266,7 +265,6 @@ export function DraftListPanel({
     columns,
   });
 
-  const filterLabel = FILTER_LABELS[activeFilter] || activeFilter;
   const description = `${draftList.length} player${draftList.length !== 1 ? 's' : ''} in your draft list`;
 
   const emptyMessage = draftList.length === 0
@@ -275,11 +273,11 @@ export function DraftListPanel({
 
   return (
     <PanelCard
-      title={`Draft List: ${filterLabel}`}
+      titlePrefix="Draft List:"
       description={description}
+      panelName="Draft List"
       activeFilter={activeFilter}
       onFilterChange={setActiveFilter}
-      searchLabel="Search Player: Draft List"
       searchName="draft-list-search"
       searchTerm={searchTerm}
       onSearchChange={setSearchTerm}
