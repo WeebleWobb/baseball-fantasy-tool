@@ -111,27 +111,30 @@ export function validateFile(file: File): FileValidationResult {
   return { valid: true };
 }
 
-/** Whether a column holds ranks or ids: its first five filled cells are all numbers, or it has none */
-function isNumberColumn(rows: string[][], col: number): boolean {
-  const filled = rows.map((row) => row[col]?.trim()).filter(Boolean);
-  return filled.slice(0, 5).every((value) => /^\d+$/.test(value));
+/** The first five filled cells of a column, enough to tell what it holds */
+function sampleColumn(rows: string[][], col: number): string[] {
+  return rows.map((row) => row[col]?.trim()).filter(Boolean).slice(0, 5);
 }
 
-const NAME_HEADER = /^(name|player|player name|full name|batter|hitter|pitcher)$/i;
+const TEAM_HEADER = /^(team|tm)$/i;
+
+/** Headers of columns that can come before the names */
+const OTHER_HEADER = /^(#|rank|rk|adp|tier|team|tm|pos|position)$/i;
 
 /**
- * Detect which column contains player names: the first one with a name header, unless it holds ids.
- * Without one, it's the first column that isn't blank or all numbers.
+ * Detect which column contains player names: the first one that isn't blank, all numbers ("1", "1.", "1.5"),
+ * or labeled as something else. A label only rules out one-word values, since "Team" can be the label of
+ * the players. Looking for a name header instead would pick a later column, such as owners or opposing
+ * pitchers, whenever the real one has an unfamiliar header.
  */
 function detectNameColumn(rows: string[][], header: string[]): number {
-  const labeledCol = header.findIndex(
-    (label, col) => NAME_HEADER.test(label.trim()) && !isNumberColumn(rows, col)
-  );
-  if (labeledCol !== -1) return labeledCol;
-
   const columnCount = rows.reduce((widest, row) => Math.max(widest, row.length), 0);
+
   for (let col = 0; col < columnCount; col++) {
-    if (!isNumberColumn(rows, col)) return col;
+    const values = sampleColumn(rows, col);
+    const isNumbers = values.every((value) => /^\d+\.?\d*$/.test(value));
+    const isOther = OTHER_HEADER.test(header[col]?.trim() ?? '') && values.every((value) => /^[^\s,]+$/.test(value));
+    if (!isNumbers && !isOther) return col;
   }
 
   return 0;
@@ -146,14 +149,23 @@ function canBeTeam(value: string): boolean {
 }
 
 /**
- * Detect which column contains team abbreviations: the first one after the name where at least half of the
- * filled cells are teams with a player in the app. Notes ("KEEP") and leagues ("AL") look like teams too, so
- * the letters alone aren't enough, and a later column can hold other teams, such as opponents.
+ * Detect which column contains team abbreviations: the first one where at least half of the filled cells
+ * are teams with a player in the app. Notes ("KEEP") and leagues ("AL") look like teams too, so the letters
+ * alone aren't enough, and a later column can hold other teams, such as opponents. A column before the name
+ * only counts when its header says it's the team.
  */
-function detectTeamColumn(rows: string[][], nameCol: number, knownTeams: Set<string>): number | null {
+function detectTeamColumn(
+  rows: string[][],
+  header: string[],
+  nameCol: number,
+  knownTeams: Set<string>
+): number | null {
   const columnCount = rows.reduce((widest, row) => Math.max(widest, row.length), 0);
 
-  for (let col = nameCol + 1; col < columnCount; col++) {
+  for (let col = 0; col < columnCount; col++) {
+    const canHoldTeams = col > nameCol || (col < nameCol && TEAM_HEADER.test(header[col]?.trim() ?? ''));
+    if (!canHoldTeams) continue;
+
     const values = rows.map((row) => row[col]?.trim().toLowerCase()).filter(Boolean);
     const teamCount = values.filter((value) => knownTeams.has(value)).length;
     if (teamCount > 0 && teamCount >= values.length / 2) return col;
@@ -163,15 +175,11 @@ function detectTeamColumn(rows: string[][], nameCol: number, knownTeams: Set<str
 }
 
 /**
- * Check if a row looks like a header row. "Batter", "Hitter" and "Pitcher" can also be a player's role,
- * so they only count when nothing else is in the row.
+ * Check if a row looks like a header row
  */
 function isHeaderRow(row: string[]): boolean {
-  const filled = row.map((cell) => cell.trim()).filter(Boolean);
-  if (filled.length === 1 && NAME_HEADER.test(filled[0])) return true;
-
-  const headerPatterns = /^(name|player|player name|full name|first|last|team|pos|position|rank|#)$/i;
-  return filled.some((cell) => headerPatterns.test(cell));
+  const nameHeader = /^(name|player|player name|full name|first|last)$/i;
+  return row.some((cell) => nameHeader.test(cell.trim()) || OTHER_HEADER.test(cell.trim()));
 }
 
 /**
@@ -275,11 +283,13 @@ export function parseCSV(
   }
 
   // Detect column structure for multi-column formats
-  const nameCol = detectNameColumn(dataRows, hasHeader ? rows[0] : []);
+  // A header with fewer cells than the rows doesn't line up with them, so its labels can't be trusted
+  const header = hasHeader && dataRows.every((row) => row.length <= rows[0].length) ? rows[0] : [];
+  const nameCol = detectNameColumn(dataRows, header);
   const knownTeams = new Set(
     availablePlayers.map((player) => player.editorial_team_abbr.toLowerCase()).filter(Boolean)
   );
-  const teamCol = detectTeamColumn(dataRows, nameCol, knownTeams);
+  const teamCol = detectTeamColumn(dataRows, header, nameCol, knownTeams);
 
   const parsedRows: ParsedCSVRow[] = [];
 
