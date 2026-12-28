@@ -111,21 +111,30 @@ export function validateFile(file: File): FileValidationResult {
   return { valid: true };
 }
 
+/** Whether a column holds ranks or ids: its first five filled cells are all numbers, or it has none */
+function isNumberColumn(rows: string[][], col: number): boolean {
+  const filled = rows.map((row) => row[col]?.trim()).filter(Boolean);
+  return filled.slice(0, 5).every((value) => /^\d+$/.test(value));
+}
+
+const NAME_HEADER = /^(name|player|player name|full name|batter|hitter|pitcher)$/i;
+
 /**
- * Detect which column contains player names based on content analysis
+ * Detect which column contains player names: the first one with a name header, unless it holds ids.
+ * Without one, it's the first column that isn't blank or all numbers.
  */
-function detectNameColumn(rows: string[][]): number {
-  if (rows.length === 0 || rows[0].length === 0) return 0;
+function detectNameColumn(rows: string[][], header: string[]): number {
+  const labeledCol = header.findIndex(
+    (label, col) => NAME_HEADER.test(label.trim()) && !isNumberColumn(rows, col)
+  );
+  if (labeledCol !== -1) return labeledCol;
 
-  // If single column, it's the name column
-  if (rows[0].length === 1) return 0;
+  const columnCount = rows.reduce((widest, row) => Math.max(widest, row.length), 0);
+  for (let col = 0; col < columnCount; col++) {
+    if (!isNumberColumn(rows, col)) return col;
+  }
 
-  // For multi-column, assume first column is name unless it looks like a rank
-  const firstColValues = rows.slice(0, Math.min(5, rows.length)).map((r) => r[0]);
-  const allNumeric = firstColValues.every((v) => /^\d+$/.test(v.trim()));
-
-  // If first column is all numbers, it's probably a rank column, so name is column 1
-  return allNumeric ? 1 : 0;
+  return 0;
 }
 
 /** Positions short enough to pass for a team abbreviation */
@@ -157,8 +166,8 @@ function detectTeamColumn(rows: string[][], nameCol: number, knownTeams: Set<str
  * Check if a row looks like a header row
  */
 function isHeaderRow(row: string[]): boolean {
-  const headerPatterns = /^(name|player|first|last|team|pos|position|rank|#)$/i;
-  return row.some((cell) => headerPatterns.test(cell.trim()));
+  const otherHeader = /^(first|last|team|pos|position|rank|#)$/i;
+  return row.some((cell) => NAME_HEADER.test(cell.trim()) || otherHeader.test(cell.trim()));
 }
 
 /**
@@ -255,14 +264,14 @@ export function parseCSV(
 
   // Skip header row if detected. A single-column header can hold both labels: "Name, Team"
   const firstRow = layout === 'single' ? rows[0].flatMap((cell) => cell.split(',')) : rows[0];
-  const startIndex = isHeaderRow(firstRow) ? 1 : 0;
-  const dataRows = rows.slice(startIndex);
+  const hasHeader = isHeaderRow(firstRow);
+  const dataRows = hasHeader ? rows.slice(1) : rows;
   if (dataRows.length === 0) {
     return { success: false, error: 'No player data found in file' };
   }
 
   // Detect column structure for multi-column formats
-  const nameCol = detectNameColumn(dataRows);
+  const nameCol = detectNameColumn(dataRows, hasHeader ? rows[0] : []);
   const knownTeams = new Set(
     availablePlayers.map((player) => player.editorial_team_abbr.toLowerCase()).filter(Boolean)
   );
