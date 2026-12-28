@@ -223,6 +223,45 @@ describe('csv-import', () => {
         }
       });
 
+      const withTeams = [{ name: 'Mike Trout', team: 'LAA' }, { name: 'Aaron Judge', team: 'NYY' }];
+      const withoutTeams = [{ name: 'Mike Trout' }, { name: 'Aaron Judge' }];
+
+      it.each([
+        { file: 'a blank rank', content: 'Rank,Name,Team\n1,Mike Trout,LAA\n,Aaron Judge,NYY', expected: withTeams },
+        { file: 'a blank rank and no header', content: '1,Mike Trout,LAA\n,Aaron Judge,NYY', expected: withTeams },
+        { file: 'every rank blank', content: ',Mike Trout,LAA\n,Aaron Judge,NYY', expected: withTeams },
+        { file: 'a rank that is not a number', content: 'Rank,Name,Team\nNR,Mike Trout,LAA\n2,Aaron Judge,NYY', expected: withTeams },
+        { file: 'positions first', content: 'Pos,Player,Team\nOF,Mike Trout,LAA\nOF,Aaron Judge,NYY', expected: withTeams },
+        { file: 'two number columns first', content: 'Rank,ADP,Name,Team\n1,2,Mike Trout,LAA\n2,3,Aaron Judge,NYY', expected: withTeams },
+        { file: 'teams first', content: 'Team,Name\nLAA,Mike Trout\nNYY,Aaron Judge', expected: withTeams },
+        { file: 'a "Player Name" header', content: 'Rank,PLAYER NAME,Team\n1,Mike Trout,LAA\n,Aaron Judge,NYY', expected: withTeams },
+        { file: 'only a "Player Name" column', content: 'Player Name\nMike Trout\nAaron Judge', expected: withoutTeams },
+        { file: 'owners in a later "Name" column', content: 'Player,Team,Name\nMike Trout,LAA,Bob\nAaron Judge,NYY,Sue', expected: withTeams },
+        { file: 'owners after a "Batter" column', content: 'Rank,Batter,Team,Name\n1,Mike Trout,LAA,Bob\n2,Aaron Judge,NYY,Sue', expected: withTeams },
+        { file: 'owners after a "Full Name" column', content: 'Rank,Full Name,Team,Name\n1,Mike Trout,LAA,Bob\n2,Aaron Judge,NYY,Sue', expected: withTeams },
+        { file: 'a blank column before the ranks', content: ',1,Mike Trout,LAA\n,2,Aaron Judge,NYY', expected: withTeams },
+        { file: 'two number columns and no header', content: '1,2,Mike Trout,LAA\n2,3,Aaron Judge,NYY', expected: withTeams },
+        { file: 'only numbers', content: '1,2\n3,4', expected: [{ name: '1' }, { name: '3' }] },
+        { file: 'opposing pitchers after the names', content: 'Players,Team,Pitcher\nMike Trout,LAA,Gerrit Cole\nAaron Judge,NYY,Chris Sale', expected: withTeams },
+        { file: 'owners after an unfamiliar header', content: 'Rank,Athlete,Team,Name\n1,Mike Trout,LAA,Bob\n2,Aaron Judge,NYY,Sue', expected: withTeams },
+        { file: 'ranks like "1." and no header', content: '1.,Mike Trout,LAA\n2.,Aaron Judge,NYY', expected: withTeams },
+        { file: 'decimal draft positions', content: 'Avg,Name,Team\n1.5,Mike Trout,LAA\n2.25,Aaron Judge,NYY', expected: withTeams },
+        { file: 'letter tiers first', content: 'Tier,Name,Team\nA,Mike Trout,LAA\nB,Aaron Judge,NYY', expected: withTeams },
+        { file: 'a blank draft position marked "-"', content: 'ADP,Name,Team\n-,Mike Trout,LAA\n2,Aaron Judge,NYY', expected: withTeams },
+        { file: 'teams first and opponents last', content: 'Team,Name,Opp\nLAA,Mike Trout,NYY\nNYY,Aaron Judge,LAA', expected: withTeams },
+        { file: 'fantasy teams first', content: 'Team,Name,MLB\nBombers,Mike Trout,LAA\nSluggers,Aaron Judge,NYY', expected: withTeams },
+        { file: 'short headers', content: 'Rk,Tm,Player\nNR,LAA,Mike Trout\n2,NYY,Aaron Judge', expected: withTeams },
+        { file: 'a header with no name label', content: 'ADP,Hitter,MLB\n1,Mike Trout,LAA\n2,Aaron Judge,NYY', expected: withTeams },
+        { file: 'a rank column missing from the header', content: 'Name,Team\n1,Mike Trout,LAA\n2,Aaron Judge,NYY', expected: withTeams },
+        { file: 'last names and a header missing a cell', content: 'Player,Tm\n1,Trout,LAA\n2,Judge,NYY', expected: [{ name: 'Trout', team: 'LAA' }, { name: 'Judge', team: 'NYY' }] },
+        { file: 'names labeled "Team"', content: 'Team,Notes\nMike Trout,sleeper\nAaron Judge,', expected: withoutTeams },
+        { file: 'ids in the "Player" column', content: 'Player,Name,Team\n1001,Mike Trout,LAA\n1002,Aaron Judge,NYY', expected: withTeams },
+        { file: 'ranks after the names', content: 'Name,Rank,Team\nMike Trout,1,LAA\nAaron Judge,,NYY', expected: withTeams },
+      ])('finds the names in a file with $file', ({ content, expected }) => {
+        const result = parseCSV(content, 'multi-first-last');
+        expect(result.success && result.rows.map(({ name, team }) => ({ name, team }))).toEqual(expected);
+      });
+
       it('skips header row with common headers', () => {
         const content = 'Player,Team\nMike Trout,LAA';
         const result = parseCSV(content, 'multi-first-last');
@@ -233,6 +272,19 @@ describe('csv-import', () => {
         }
       });
     });
+
+    it.each(['multi-first-last', 'multi-last-first', 'single'] as const)(
+      'keeps the first player of a file with roles and no header (%s)',
+      (layout) => {
+        expect(parseCSV('Mike Trout,Batter,LAA', layout)).toMatchObject({
+          success: true,
+          rows: [{ name: 'Mike Trout', team: 'LAA' }],
+        });
+
+        const result = parseCSV('Mike Trout,Hitter,LAA\nPaul Skenes,Pitcher,PIT', layout);
+        expect(result.success && result.rows.map((row) => row.name)).toEqual(['Mike Trout', 'Paul Skenes']);
+      }
+    );
 
     describe('team column in the 2 Columns formats', () => {
       it.each([
