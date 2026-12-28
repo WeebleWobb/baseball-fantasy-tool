@@ -87,7 +87,8 @@ export function PanelCard({
           />
         </CardTitle>
         <CardDescription>{description}</CardDescription>
-        <CardAction className='flex gap-2'>
+        {/* Too narrow for the title and actions side by side (phones): actions get their own row */}
+        <CardAction className="flex gap-2 @max-[400px]/card-header:col-span-full @max-[400px]/card-header:col-start-1 @max-[400px]/card-header:row-span-1 @max-[400px]/card-header:row-start-3 @max-[400px]/card-header:w-full @max-[400px]/card-header:justify-between">
           {headerActions}
           <Tooltip>
             <TooltipTrigger asChild>
@@ -100,7 +101,8 @@ export function PanelCard({
                 aria-expanded={searchOpen}
                 aria-controls={searchDrawerId}
                 onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
-                disabled={searchDisabled}
+                // Stays enabled while open, so the drawer can always be closed
+                disabled={searchDisabled && !searchOpen}
               >
                 <Search className="h-4 w-4" />
               </Button>

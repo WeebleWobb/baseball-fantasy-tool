@@ -316,6 +316,32 @@ describe('DraftListBuilder', () => {
     });
   });
 
+  describe('search while players load', () => {
+    const loading = { isLoading: true };
+
+    it('should not open the available players search', () => {
+      setup({ players: [], playersManagerOverrides: loading });
+
+      expect(screen.getByRole('button', { name: 'Search Players: Available Players' })).toBeDisabled();
+    });
+
+    it('should still close a search that was already open', async () => {
+      const user = userEvent.setup();
+      const { rerender } = setup();
+      const button = screen.getByRole('button', { name: 'Search Players: Available Players' });
+      await user.click(button);
+
+      const { onSearchChange } = setupPlayersManagerMock([], loading);
+      rerender(<DraftListBuilder importSheetOpen={false} onImportSheetOpenChange={jest.fn()} />);
+      expect(screen.getByRole('textbox', { name: 'Search Player: Available Players' })).toBeDisabled();
+
+      await user.click(button);
+
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+      expect(onSearchChange).toHaveBeenCalledWith('');
+    });
+  });
+
   describe('filter functionality', () => {
     // jsdom lacks these; Radix Select calls them when it opens
     beforeAll(() => {
